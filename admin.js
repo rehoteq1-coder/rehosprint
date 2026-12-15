@@ -32,16 +32,30 @@
 
   // ----------------------------------------------------------
   // AUTH
+  // Bind the login handler BEFORE touching Firebase: if the
+  // sign-in scripts fail to load, a submit should show a message
+  // instead of silently reloading the page.
   // ----------------------------------------------------------
-  auth.onAuthStateChanged(async (user) => {
-    if (!user) {
-      $("admin-login-view").classList.remove("hidden");
-      $("admin-dashboard").classList.add("hidden");
+  let loginBusy = false;
+
+  function showLoginError(msg) {
+    $("admin-login-error").textContent = msg;
+  }
+
+  async function enterAdmin(user) {
+    // Host gate: verify the signed-in account is an authorized host.
+    if (!user || user.isAnonymous) return;
+    if (currentUser && currentUser.uid === user.uid) return;
+    let adminSnap;
+    try {
+      adminSnap = await db.ref(`admins/${user.uid}`).get();
+    } catch (err) {
+      console.error(err);
+      showLoginError("Couldn't reach the host list. Check your connection and try again.");
       return;
     }
-    const adminSnap = await db.ref(`admins/${user.uid}`).get();
     if (!adminSnap.exists()) {
-      alert("This account isn't authorized as a RehoSprint host. Contact the platform owner to be granted access.");
+      showLoginError("This account isn't authorized as a RehoSprint host. Contact the platform owner to be granted access.");
       await auth.signOut();
       return;
     }
@@ -50,17 +64,51 @@
     $("admin-login-view").classList.add("hidden");
     $("admin-dashboard").classList.remove("hidden");
     loadEvents();
-  });
+  }
 
   $("admin-login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const errorEl = $("admin-login-error");
-    errorEl.textContent = "";
+    if (loginBusy) return;
+    showLoginError("");
+    if (typeof auth === "undefined" || !auth) {
+      showLoginError("The sign-in service didn't load. Check your connection and refresh this page.");
+      return;
+    }
+    const btn = $("admin-login-btn");
+    const btnText = btn.textContent;
+    loginBusy = true;
+    btn.disabled = true;
+    btn.textContent = "Signing in\u2026";
     try {
       await auth.signInWithEmailAndPassword($("admin-email").value.trim(), $("admin-password").value);
+      // Advance explicitly: if this browser already held the session,
+      // the auth-state listener will not fire again.
+      await enterAdmin(auth.currentUser);
     } catch (err) {
-      errorEl.textContent = "Login failed. Check your email and password.";
+      console.error(err);
+      showLoginError(err && err.code === "auth/network-request-failed"
+        ? "Connection problem. Check your internet and try again."
+        : "Login failed. Check your email and password.");
+    } finally {
+      loginBusy = false;
+      btn.disabled = false;
+      btn.textContent = btnText;
     }
+  });
+
+  auth.onAuthStateChanged(async (user) => {
+    if (!user) {
+      currentUser = null;
+      $("admin-login-view").classList.remove("hidden");
+      $("admin-dashboard").classList.add("hidden");
+      return;
+    }
+    // An anonymous visitor session (from index.html) is not a host
+    // session: leave the login form alone instead of bouncing it.
+    if (user.isAnonymous) return;
+    // A login submit is already running the gate; don't race it.
+    if (loginBusy) return;
+    await enterAdmin(user);
   });
 
   $("btn-logout").addEventListener("click", () => auth.signOut());
