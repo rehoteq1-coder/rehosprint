@@ -1196,6 +1196,39 @@ Rules:
     renderSessionPicker();
   });
 
+  $("btn-export-results-csv").addEventListener("click", async () => {
+    if (!activeEventId || !activeSessionId) return;
+    try {
+      const scoresSnap = await db.ref(`events/${activeEventId}/sessions/${activeSessionId}/scores`).get();
+      const leaderboard = RehoSprint.buildLeaderboard(scoresSnap.val());
+      if (!leaderboard.length) { alert("No results to export for this session."); return; }
+
+      const header = ["Rank", "Participant", "Score", "Last Answer Time"];
+      const rows = leaderboard.map((entry) => [
+        entry.rank,
+        entry.name || "Participant",
+        entry.score || 0,
+        entry.lastAnswerTime ? new Date(entry.lastAnswerTime).toLocaleString() : ""
+      ]);
+      const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const csv = [header, ...rows].map((row) => row.map(csvEscape).join(",")).join("\r\n");
+
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const eventName = (activeEventData && activeEventData.name) || "rehosprint";
+      a.download = `${eventName.replace(/[^a-z0-9]+/gi, "_")}_results.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error(err);
+      alert("Couldn't export the results. Check your connection and try again.");
+    }
+  });
+
   function attachLiveListeners() {
     const sessionRef = db.ref(`events/${activeEventId}/sessions/${activeSessionId}`);
     const cb = (snap) => {
