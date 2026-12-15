@@ -1034,7 +1034,6 @@ Rules:
       id: qid,
       text: q.text,
       options: q.options,
-      correctIndex: q.correctIndex,
       imageUrl: q.imageUrl || null,
       timeLimit,
       // Server timestamp: resolves to the moment the write lands, so every
@@ -1108,8 +1107,7 @@ Rules:
           id: qid,
           text: q.text,
           options: q.options,
-          correctIndex: q.correctIndex,
-          imageUrl: q.imageUrl || null,
+              imageUrl: q.imageUrl || null,
           timeLimit,
           startedAt: firebase.database.ServerValue.TIMESTAMP
         };

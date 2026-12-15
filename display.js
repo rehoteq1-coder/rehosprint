@@ -33,12 +33,17 @@
   });
 
   async function init() {
-    const evSnap = await db.ref(`events/${eventId}`).get();
-    if (!evSnap.exists()) {
+    // Database rules only expose name + pin to the display screen; the full
+    // event node (question bank with answers, schools) is admin-only now.
+    const [nameSnap, pinSnap] = await Promise.all([
+      db.ref(`events/${eventId}/name`).get(),
+      db.ref(`events/${eventId}/pin`).get(),
+    ]);
+    if (!nameSnap.exists()) {
       document.body.innerHTML = `<div class="d-panel active"><p class="d-question-text">Event not found.</p></div>`;
       return;
     }
-    eventData = evSnap.val();
+    eventData = { name: nameSnap.val(), pin: pinSnap.val() };
     $("d-event-name").textContent = eventData.name;
     $("d-pin").textContent = eventData.pin;
 
@@ -256,21 +261,19 @@
     });
   }
 
-  // Fires once when the question timer reaches zero. Writes the session
-  // status to REVEAL so all screens move on together. The transaction guard
-  // keeps a device that hits zero slightly late from overwriting a later
-  // state (e.g. if the host already ended the session or skipped the question).
+  // Fires once when the question timer reaches zero. Asks the server to move
+  // the session to REVEAL by filing a reveal request; the scoring trigger
+  // (functions/index.js) owns the actual transition, so no client can forge
+  // or clobber session state (e.g. if the host already ended the session or
+  // skipped the question, the request is ignored).
   function autoReveal(cqId) {
     if (!sessionData || !sessionData.currentQuestion) return;
     if (sessionData.status !== RehoSprint.SESSION_STATUS.LIVE) return;
     if (sessionData.currentQuestion.id !== cqId) return;
-    db.ref(`events/${eventId}/sessions/${activeSessionId}`)
-      .transaction((current) => {
-        if (!current) return current;
-        if (current.status !== RehoSprint.SESSION_STATUS.LIVE) return current;
-        if (!current.currentQuestion || current.currentQuestion.id !== cqId) return current;
-        return { ...current, status: RehoSprint.SESSION_STATUS.REVEAL };
-      })
+    const uid = auth.currentUser && auth.currentUser.uid;
+    if (!uid) return;
+    db.ref(`events/${eventId}/sessions/${activeSessionId}/revealRequests/${cqId}/${uid}`)
+      .set(true)
       .catch((err) => console.error("Auto-reveal failed:", err));
   }
 

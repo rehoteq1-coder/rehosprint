@@ -1,0 +1,76 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid"
+      }
+    },
+    "eventPins": {
+      ".read": "auth != null",
+      ".write": "root.child('admins').child(auth.uid).exists()"
+    },
+    "events": {
+      ".read": "root.child('admins').child(auth.uid).exists()",
+      ".write": "root.child('admins').child(auth.uid).exists()",
+      ".indexOn": [
+        "hostUid"
+      ],
+      "$eventId": {
+        "name": {
+          ".read": "auth != null"
+        },
+        "pin": {
+          ".read": "auth != null"
+        },
+        "config": {
+          ".read": "auth != null"
+        },
+        "participants": {
+          ".read": "auth != null",
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && !data.exists()",
+            ".validate": "newData.hasChildren(['name','email']) && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 120 && newData.child('email').isString() && newData.child('email').val().length <= 254"
+          }
+        },
+        "schools": {
+          ".read": "auth != null",
+          "$schoolId": {
+            ".write": "auth != null && !data.exists()",
+            ".validate": "newData.hasChildren(['schoolName','contactPerson','contactPhone','paymentRef','status']) && newData.child('schoolName').isString() && newData.child('schoolName').val().length <= 200 && newData.child('contactPerson').isString() && newData.child('contactPerson').val().length <= 200 && newData.child('contactPhone').isString() && newData.child('contactPhone').val().length <= 40 && newData.child('paymentRef').isString() && newData.child('paymentRef').val().length <= 100 && newData.child('status').val() == 'pending'"
+          }
+        },
+        "draw": {
+          ".read": "auth != null"
+        },
+        "sessions": {
+          ".read": "auth != null",
+          ".indexOn": [
+            "createdAt"
+          ],
+          "$sessionId": {
+            ".write": "root.child('admins').child(auth.uid).exists()",
+            "revealRequests": {
+              ".read": "auth != null",
+              "$questionId": {
+                "$userId": {
+                  ".write": "auth != null && auth.uid == $userId && !data.exists()",
+                  ".validate": "newData.val() == true"
+                }
+              }
+            },
+            "answers": {
+              "$questionId": {
+                "$userId": {
+                  ".write": "auth != null && auth.uid == $userId && !data.exists() && newData.exists()",
+                  ".validate": "newData.hasChildren(['selectedIndex','answerTimeMs']) && newData.child('selectedIndex').isNumber() && newData.child('selectedIndex').val() >= 0 && newData.child('selectedIndex').val() <= 3 && newData.child('answerTimeMs').isNumber() && newData.child('answerTimeMs').val() >= 0 && !newData.hasChild('correct') && !newData.hasChild('points') && !newData.hasChild('scored') && !newData.hasChild('answeredAt')"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

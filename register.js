@@ -23,12 +23,17 @@
   let eventData = null;
 
   async function init() {
-    const snap = await db.ref(`events/${eventId}`).get();
-    if (!snap.exists()) {
+    // Database rules only expose name + payment instructions to the public
+    // registration page; the full event node is admin-only now.
+    const [nameSnap, paySnap] = await Promise.all([
+      db.ref(`events/${eventId}/name`).get(),
+      db.ref(`events/${eventId}/config/payment_instructions`).get(),
+    ]);
+    if (!nameSnap.exists()) {
       $("event-info").innerHTML = `<p class="muted">This registration link is no longer valid.</p>`;
       return;
     }
-    eventData = snap.val();
+    eventData = { name: nameSnap.val(), config: { payment_instructions: paySnap.val() } };
     $("event-info").innerHTML = `
       <div class="ev-name">${escapeHtml(eventData.name)}</div>
       <div class="ev-meta">Registration open \u00b7 \u20a65,000 fee per school</div>

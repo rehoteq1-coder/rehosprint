@@ -33,12 +33,17 @@
     }
     currentUser = user;
 
-    const evSnap = await db.ref(`events/${eventId}`).get();
-    if (!evSnap.exists()) {
+    // Database rules only expose name + config to participants; the full
+    // event node (question bank with answers, schools) is admin-only now.
+    const [nameSnap, cfgSnap] = await Promise.all([
+      db.ref(`events/${eventId}/name`).get(),
+      db.ref(`events/${eventId}/config`).get(),
+    ]);
+    if (!nameSnap.exists()) {
       document.body.innerHTML = `<div class="p-stage"><p class="p-status-text">This event no longer exists.</p></div>`;
       return;
     }
-    eventData = evSnap.val();
+    eventData = { name: nameSnap.val(), config: cfgSnap.val() || {} };
     $("p-event-name").textContent = eventData.name;
     $("p-participant-name").textContent = `Playing as ${user.displayName || user.email}`;
 
@@ -178,32 +183,24 @@
     // Compare against the server-consistent clock so a device whose clock
     // drifts from the host can't gain an unfair speed bonus / answer-time rank.
     const answerTimeMs = RehoSprint.serverNow() - cq.startedAt;
-    const correct = selectedIndex === cq.correctIndex;
-    const points = correct ? RehoSprint.calculateScore({
-      basePoints: eventData.config.base_points,
-      bonusEnabled: !!sessionData.bonusEnabled,
-      maxBonus: eventData.config.max_bonus,
-      timeLimitMs: cq.timeLimit * 1000,
-      answerTimeMs
-    }) : 0;
 
-    const now = RehoSprint.serverNow();
-    const updates = {};
-    updates[`events/${eventId}/sessions/${activeSessionId}/answers/${cq.id}/${currentUser.uid}`] = {
-      selectedIndex, correct, points, answerTimeMs, answeredAt: now
-    };
-    await db.ref().update(updates);
-
-    // Accumulate score for this participant in this session
-    const scoreRef = db.ref(`events/${eventId}/sessions/${activeSessionId}/scores/${currentUser.uid}`);
-    await scoreRef.transaction((current) => {
-      const prevScore = (current && current.score) || 0;
-      return {
-        name: currentUser.displayName || currentUser.email,
-        score: prevScore + points,
-        lastAnswerTime: now
-      };
-    });
+    // The client submits only what the participant did. Correctness, points
+    // and score accumulation are computed by the server-side scoring trigger
+    // (functions/index.js), so a tampered browser can't read the answer early
+    // or write itself a bigger score.
+    try {
+      await db.ref(`events/${eventId}/sessions/${activeSessionId}/answers/${cq.id}/${currentUser.uid}`)
+        .set({ selectedIndex, answerTimeMs });
+    } catch (err) {
+      console.error("Answer submit failed:", err);
+      // Give the participant their buttons back so they can try again.
+      hasAnsweredCurrent = false;
+      document.querySelectorAll(".p-option-btn").forEach((b) => {
+        b.disabled = false;
+        b.classList.remove("selected");
+      });
+      $("p-locked-msg").classList.add("hidden");
+    }
   }
 
   // ----------------------------------------------------------
@@ -221,25 +218,19 @@
     });
   }
 
-  // When the clock runs out, push the session to REVEAL so everyone moves on
-  // together instead of staring at 0:00. Uses an atomic transaction so a
-  // device that hits zero slightly late can't clobber a later state: the
-  // session only flips to reveal if it's STILL the same live question.
+  // When the clock runs out, ask the server to move everyone to REVEAL
+  // together instead of staring at 0:00. The client only files a reveal
+  // request; the scoring trigger (functions/index.js) performs the actual
+  // transition, so no client can forge or clobber session state. If the host
+  // already skipped/advanced/ended, the request is simply ignored.
   function autoReveal(cqId) {
     if (autoRevealFired) return;
     if (!sessionData || !sessionData.currentQuestion) return;
     if (sessionData.status !== RehoSprint.SESSION_STATUS.LIVE) return;
     if (sessionData.currentQuestion.id !== cqId) return;
     autoRevealFired = true;
-    db.ref(`events/${eventId}/sessions/${activeSessionId}`)
-      .transaction((current) => {
-        if (!current) return current;
-        // Only transition if this is still the same live question. If the
-        // host already skipped/advanced/ended, leave the session untouched.
-        if (current.status !== RehoSprint.SESSION_STATUS.LIVE) return current;
-        if (!current.currentQuestion || current.currentQuestion.id !== cqId) return current;
-        return { ...current, status: RehoSprint.SESSION_STATUS.REVEAL };
-      })
+    db.ref(`events/${eventId}/sessions/${activeSessionId}/revealRequests/${cqId}/${currentUser.uid}`)
+      .set(true)
       .catch((err) => {
         console.error("Auto-reveal failed:", err);
         autoRevealFired = false;
