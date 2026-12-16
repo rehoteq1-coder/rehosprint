@@ -104,19 +104,64 @@ const RehoSprint = (() => {
   function watchSessionMeta(sessionRef, onChange) {
     const listeners = [];
     const data = {};
-    const fire = () => {
-      if (Object.keys(data).length > 0) onChange({ ...data });
+    // The meta keys arrive as separate child events, so a burst of writes
+    // (the host advancing a question touches currentIndex, currentQuestion
+    // and status in one update) can fire onChange with a half-old,
+    // half-new mix: the old question re-renders, or the next question's
+    // reveal flashes "No answer submitted" before the live event lands.
+    // Coalesce every burst into one short debounce, then re-read all the
+    // meta paths together so onChange always sees a consistent snapshot.
+    let pendingTimer = null;
+    const stopped = { value: false };
+    const refresh = async () => {
+      if (stopped.value) return;
+      try {
+        const snaps = await Promise.all(
+          SESSION_META_KEYS.map((key) => sessionRef.child(key).get())
+        );
+        if (stopped.value) return;
+        let changed = false;
+        SESSION_META_KEYS.forEach((key, i) => {
+          const snap = snaps[i];
+          if (snap.exists()) {
+            const val = snap.val();
+            if (data[key] !== val) { data[key] = val; changed = true; }
+          }
+        });
+        if (changed && Object.keys(data).length > 0) onChange({ ...data });
+      } catch (err) {
+        console.error("watchSessionMeta refresh failed:", err);
+      }
+    };
+    const scheduleRefresh = () => {
+      if (pendingTimer || stopped.value) return;
+      pendingTimer = setTimeout(() => {
+        pendingTimer = null;
+        refresh();
+      }, 150);
     };
     SESSION_META_KEYS.forEach((key) => {
       const ref = sessionRef.child(key);
       const cb = (snap) => {
         data[key] = snap.val();
-        fire();
+        scheduleRefresh();
       };
       ref.on("value", cb);
       listeners.push({ ref, cb });
     });
-    return () => listeners.forEach(({ ref, cb }) => ref.off("value", cb));
+    // A dropped connection can lose events entirely; when it comes back,
+    // re-read the meta so a missed "next question" never strands a screen.
+    const connectedRef = sessionRef.root.child(".info/connected");
+    const connectedCb = (snap) => {
+      if (snap.val() === true) scheduleRefresh();
+    };
+    connectedRef.on("value", connectedCb);
+    listeners.push({ ref: connectedRef, cb: connectedCb });
+    return () => {
+      stopped.value = true;
+      if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; }
+      listeners.forEach(({ ref, cb }) => ref.off("value", cb));
+    };
   }
 
   // ----------------------------------------------------------
