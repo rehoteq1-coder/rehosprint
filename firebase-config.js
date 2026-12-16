@@ -22,7 +22,23 @@ const firebaseConfig = {
 
 // Initialize Firebase (compat SDK — matches RSMS/R.OMNIFLUX pattern
 // for consistency and easy debugging without a build step)
-firebase.initializeApp(firebaseConfig);
+//
+// Participant-facing pages (entry, participant dashboard, school
+// registration, display screen) run on their OWN named app instance so their
+// auth session is stored separately from the host's. Firebase keeps ONE auth
+// session per browser for a given app, so sharing one app across the admin
+// console and participant pages meant any participant login — or even the
+// anonymous sign-in each entry page does on load — replaced the host's
+// session and logged the host console out mid-event. A named second app gets
+// its own storage key, so the host and a participant can be signed in on the
+// same browser at the same time. admin.html sets window.REHO_AUTH_ROLE =
+// "admin" before this file loads; every other page defaults to "participant".
+const ROLE = window.REHO_AUTH_ROLE || "participant";
+if (ROLE === "admin") {
+  firebase.initializeApp(firebaseConfig);
+} else {
+  firebase.initializeApp(firebaseConfig, "participant");
+}
 
 const auth = firebase.auth();
 const db = firebase.database();
