@@ -32,13 +32,13 @@ const admin = require("firebase-admin");
 admin.initializeApp({
   // The Realtime Database lives in europe-west1 (see firebase-config.js);
   // pin the Admin SDK to the same instance.
-  databaseURL: "https://rehosprint-default-rtdb.europe-west1.firebasedatabase.app",
+  databaseURL: "https://rehosprint-app-default-rtdb.europe-west1.firebasedatabase.app",
 });
 
 // Triggers must point at the europe-west1 instance, not the US default.
 const TRIGGER_OPTS = {
   region: "europe-west1",
-  instance: "rehosprint-default-rtdb",
+  instance: "rehosprint-app-default-rtdb",
 };
 
 // ------------------------------------------------------------
