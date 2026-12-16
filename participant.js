@@ -98,6 +98,11 @@
     }
 
     if (status === RehoSprint.SESSION_STATUS.LIVE) {
+      // The meta watcher delivers each key as its own event, so a screen that
+      // just joined mid-session can run this while questionOrder is still
+      // missing. Wait for the complete meta instead of crashing on the
+      // "Question x of y" label.
+      if (!sessionData.questionOrder) { showPanel("p-waiting"); return; }
       if (cq.id !== lastRenderedQuestionId) {
         lastRenderedQuestionId = cq.id;
         hasAnsweredCurrent = false;

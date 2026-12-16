@@ -144,6 +144,9 @@
     }
 
     if (status === RehoSprint.SESSION_STATUS.LIVE) {
+      // Same mid-session-join guard as the participant screen: the meta keys
+      // arrive one event at a time, so questionOrder can still be missing.
+      if (!sessionData.questionOrder) { showPanel("d-waiting"); return; }
       if (cq.id !== lastQuestionId) {
         lastQuestionId = cq.id;
         renderLiveQuestion(cq);
