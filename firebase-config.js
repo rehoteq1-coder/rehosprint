@@ -11,7 +11,7 @@
 // ============================================================
 
 const firebaseConfig = {
-  apiKey: "AIzaSyDovLKo3djdRbs963vqKdbj-geRWyzMTrg",  // <-- paste the apiKey from the console here
+  apiKey: "AIzaSyDXdlS_uFRK-5aH5w8f07sF6bCNM3swp4o",  // <-- paste the apiKey from the console here
   authDomain: "rehosprint-app.firebaseapp.com",
   databaseURL: "https://rehosprint-app-default-rtdb.europe-west1.firebasedatabase.app",
   projectId: "rehosprint-app",
