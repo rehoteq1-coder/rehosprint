@@ -459,3 +459,29 @@ select {
   border: 1px solid var(--line);
 }
 .participant-row.answered .participant-answer-pill { color: #3DFFB0; border-color: #3DFFB0; }
+
+/* ---------- Join QR modal ---------- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 5, 12, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+}
+.modal-overlay.hidden { display: none; }
+.modal-card {
+  background: #ffffff;
+  color: #14141f;
+  padding: 24px;
+  border-radius: 12px;
+  max-width: 380px;
+  width: 90%;
+  text-align: center;
+}
+.modal-card h2 { margin-top: 0; }
+.qr-box { margin: 14px auto; background: #ffffff; padding: 10px; border-radius: 8px; display: inline-block; }
+.qr-box svg { display: block; }
+.modal-actions { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
+.mono { font-family: "JetBrains Mono", monospace; word-break: break-all; }

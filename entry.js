@@ -15,7 +15,21 @@
   // before the visitor has a real account) is allowed by Firebase's
   // "auth != null" read rules. Logging in or registering afterwards
   // simply replaces this anonymous session with the real account.
-  auth.signInAnonymously().catch((err) => console.error("Anonymous sign-in failed:", err));
+  auth.signInAnonymously()
+    .then(() => {
+      // A scanned event QR code or shared link lands here with
+      // ?event=<eventId>: resolve it straight to the register step.
+      const preEventId = params.get("event");
+      if (!preEventId) return;
+      return db.ref(`events/${preEventId}/name`).get().then((snap) => {
+        if (!snap.exists()) return;
+        resolvedEventId = preEventId;
+        sessionStorage.setItem("rehosprint_eventId", resolvedEventId);
+        sessionStorage.removeItem("rehosprint_eventPin");
+        switchTab("register");
+      });
+    })
+    .catch((err) => console.error("Anonymous sign-in failed:", err));
 
   function switchTab(name) {
     tabs.forEach(t => t.classList.toggle("active", t.dataset.tab === name));
@@ -97,11 +111,13 @@
     const name = document.getElementById("reg-name").value.trim();
     const email = document.getElementById("reg-email").value.trim();
     const password = document.getElementById("reg-password").value;
+    const orgType = (document.querySelector('input[name="org-type"]:checked') || {}).value || null;
+    const orgName = (document.getElementById("reg-org-name").value || "").trim();
 
     try {
       const cred = await auth.createUserWithEmailAndPassword(email, password);
       await cred.user.updateProfile({ displayName: name });
-      await ensureParticipantRecord(cred.user, resolvedEventId, name);
+      await ensureParticipantRecord(cred.user, resolvedEventId, name, { orgType, orgName });
       goToParticipant(resolvedEventId);
     } catch (err) {
       errorEl.textContent = friendlyAuthError(err);
@@ -111,15 +127,18 @@
   // ----------------------------------------------------------
   // Helpers
   // ----------------------------------------------------------
-  async function ensureParticipantRecord(user, eventId, name) {
+  async function ensureParticipantRecord(user, eventId, name, org) {
     const ref = db.ref(`events/${eventId}/participants/${user.uid}`);
     const snap = await ref.get();
     if (!snap.exists()) {
-      await ref.set({
+      const record = {
         name: name || user.displayName || "Participant",
         email: user.email,
         joinedAt: firebase.database.ServerValue.TIMESTAMP
-      });
+      };
+      if (org && org.orgType) record.orgType = org.orgType;
+      if (org && org.orgName) record.orgName = org.orgName;
+      await ref.set(record);
     }
   }
 

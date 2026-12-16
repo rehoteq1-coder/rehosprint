@@ -1244,12 +1244,17 @@ Rules:
       listEl.innerHTML = `<p class="muted">No participants yet. Import a list or share the registration link.</p>`;
       return;
     }
-    listEl.innerHTML = entries.map(([uid, p]) => `
+    listEl.innerHTML = entries.map(([uid, p]) => {
+      const orgLabel = p && p.orgType
+        ? `${p.orgType === "church" ? "Church" : "School"}${p.orgName ? ": " + p.orgName : ""}`
+        : "";
+      return `
       <div class="leaderboard-row">
-        <span class="leaderboard-name">${escapeHtml((p && p.name) || "Participant")}</span>
+        <span class="leaderboard-name">${escapeHtml((p && p.name) || "Participant")}${orgLabel ? ` <span class="muted">· ${escapeHtml(orgLabel)}</span>` : ""}</span>
         <span class="leaderboard-score muted">${escapeHtml((p && p.email) || "")}</span>
       </div>
-    `).join("");
+    `;
+    }).join("");
   }
 
   function downloadImportCsv(imported, eventName) {
@@ -1304,6 +1309,53 @@ Rules:
       btn.disabled = false;
       btn.textContent = btnText;
     }
+  });
+
+  // ----------------------------------------------------------
+  // JOIN QR
+  // ----------------------------------------------------------
+  $("btn-show-join-qr").addEventListener("click", () => {
+    if (!activeEventId) return;
+    const link = `${location.origin}/index.html?event=${activeEventId}`;
+    const qr = window.qrcode(0, "M");
+    qr.addData(link);
+    qr.make();
+    $("join-qr-box").innerHTML = qr.createSvgTag({ cellSize: 5, margin: 2 });
+    $("join-qr-link").textContent = link;
+    $("join-qr-modal").classList.remove("hidden");
+  });
+
+  $("btn-close-join-qr").addEventListener("click", () => {
+    $("join-qr-modal").classList.add("hidden");
+  });
+
+  $("btn-copy-join-qr-link").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("join-qr-link").textContent);
+      $("btn-copy-join-qr-link").textContent = "Copied!";
+      setTimeout(() => { $("btn-copy-join-qr-link").textContent = "Copy Link"; }, 1500);
+    } catch (err) {
+      console.error(err);
+    }
+  });
+
+  $("btn-print-join-qr").addEventListener("click", () => {
+    const win = window.open("", "_blank");
+    if (!win) return;
+    const eventName = (activeEventData && activeEventData.name) || "RehoSprint";
+    const pin = (activeEventData && activeEventData.pin) || "";
+    win.document.write(
+      `<html><head><title>RehoSprint Join QR</title></head>` +
+      `<body style="text-align:center;font-family:sans-serif;">` +
+      `<h2>${eventName}</h2>` +
+      `<div>${$("join-qr-box").innerHTML}</div>` +
+      `<p>Scan to join · PIN ${pin}</p>` +
+      `<p>RehoSprint — Answer Fast. Rise Fast.</p>` +
+      `</body></html>`
+    );
+    win.document.close();
+    win.focus();
+    win.print();
   });
 
   function attachLiveListeners() {

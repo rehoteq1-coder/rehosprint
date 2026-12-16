@@ -36,7 +36,7 @@
       <form class="form-view active" id="form-join">
         <label for="event-pin">Event PIN</label>
         <input type="text" id="event-pin" placeholder="e.g. SPR-4821" autocomplete="off" required maxlength="12">
-        <p class="hint">Get this code from your event host.</p>
+        <p class="hint">Get this code from your event host, or scan your event's QR code.</p>
         <button type="submit" class="btn-primary">Continue</button>
       </form>
 
@@ -58,6 +58,13 @@
         <input type="text" id="reg-email" required autocomplete="username">
         <label for="reg-password">Create Password</label>
         <input type="password" id="reg-password" required minlength="6" autocomplete="new-password">
+        <label>Joining through</label>
+        <div class="org-choice">
+          <label class="org-option"><input type="radio" name="org-type" value="school" checked> School</label>
+          <label class="org-option"><input type="radio" name="org-type" value="church"> Church</label>
+        </div>
+        <label for="reg-org-name">School or Church Name (optional)</label>
+        <input type="text" id="reg-org-name" autocomplete="organization">
         <button type="submit" class="btn-primary">Create Account</button>
         <p class="error" id="register-error"></p>
       </form>

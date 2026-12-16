@@ -132,6 +132,7 @@
       <div class="active-event-banner">
         Participants for: <strong id="active-event-name-participants">—</strong>
         <span class="pin-badge" id="active-event-pin-participants"></span>
+        <button class="btn-small" id="btn-show-join-qr">📱 Show Join QR</button>
       </div>
 
       <div class="card">
@@ -148,6 +149,21 @@
         <h2>Current Roster</h2>
         <p class="hint" id="import-roster-count">0 participants</p>
         <div id="participants-overview" class="leaderboard-list"></div>
+      </div>
+    </div>
+
+    <!-- ---------- JOIN QR MODAL ---------- -->
+    <div id="join-qr-modal" class="modal-overlay hidden">
+      <div class="modal-card">
+        <h2>Event Join QR</h2>
+        <p class="hint">Contestants scan this with a phone camera and land straight on the registration step for this event.</p>
+        <div id="join-qr-box" class="qr-box"></div>
+        <p class="hint mono" id="join-qr-link"></p>
+        <div class="modal-actions">
+          <button class="btn-small" id="btn-copy-join-qr-link">Copy Link</button>
+          <button class="btn-small" id="btn-print-join-qr">Print</button>
+          <button class="btn-small" id="btn-close-join-qr">Close</button>
+        </div>
       </div>
     </div>
 
