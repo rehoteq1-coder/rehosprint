@@ -4,6 +4,7 @@
 // ============================================================
 
 (() => {
+  const params = new URLSearchParams(window.location.search);
   const tabs = document.querySelectorAll(".tab");
   const forms = {
     join: document.getElementById("form-join"),
