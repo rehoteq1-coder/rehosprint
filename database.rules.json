@@ -64,7 +64,7 @@
               "$questionId": {
                 "$userId": {
                   ".write": "auth != null && auth.uid == $userId && !data.exists() && newData.exists()",
-                  ".validate": "newData.hasChildren(['selectedIndex','answerTimeMs']) && newData.child('selectedIndex').isNumber() && newData.child('selectedIndex').val() >= 0 && newData.child('selectedIndex').val() <= 3 && newData.child('answerTimeMs').isNumber() && newData.child('answerTimeMs').val() >= 0 && !newData.hasChild('correct') && !newData.hasChild('points') && !newData.hasChild('scored') && !newData.hasChild('answeredAt')"
+                  ".validate": "root.child('admins').child(auth.uid).exists() || (newData.hasChildren(['selectedIndex','answerTimeMs']) && newData.child('selectedIndex').isNumber() && newData.child('selectedIndex').val() >= 0 && newData.child('selectedIndex').val() <= 3 && newData.child('answerTimeMs').isNumber() && newData.child('answerTimeMs').val() >= 0 && !newData.hasChild('correct') && !newData.hasChild('points') && !newData.hasChild('scored') && !newData.hasChild('answeredAt'))"
                 }
               }
             }

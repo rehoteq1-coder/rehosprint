@@ -74,6 +74,11 @@ award themselves points.
 4. When the session ends, the Champions Ladder shows the final standings,
    and **Export Results (CSV)** downloads them for your records. The
    schools list has its own CSV export.
+5. **Bulk import**: on the Participants tab, paste contestant names (one
+   per line) and hit Import. The names go straight onto the event's roster
+   (roster-only, no logins are created) and a CSV of the names downloads
+   for your records. Contestants join by scanning the event's QR code or
+   registering, and choose School or Church as they do.
 
 ## Results and exports
 
@@ -84,8 +89,23 @@ award themselves points.
 
 ## Security notes
 
-- Scoring, the correct-answer index during a live question and the
-  reveal handshake all live in Cloud Functions; a participant browser can
-  read its own session and write an answer, nothing more.
+- A participant browser can read its own session and write an answer,
+  nothing more. Scoring, the correct-answer index during a live question
+  and the reveal handshake are computed for it, never by it: on the
+  Firebase Blaze plan they run in the Cloud Functions triggers in
+  `functions/index.js`; on the free Spark plan the open host console runs
+  the same logic client-side (the host-side scoring engine in
+  `admin.js`), so keep the host console open for the whole live session.
 - Skip voids a question and rolls back the points it awarded, so a bad
   question can't decide the contest.
+
+## Deploying
+
+- **The site**: GitHub Pages republishes on every merge to `main`;
+  nothing to deploy by hand.
+- **Database rules**: deploy once after a rules change (works on the
+  free Spark plan):
+  `firebase use rehosprint-app && firebase deploy --only database`
+- **Cloud Functions**: need the paid Blaze plan. The app runs fully
+  without them (see Security notes); deploy them only if you upgrade:
+  `firebase deploy --only functions`

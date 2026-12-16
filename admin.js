@@ -1247,7 +1247,7 @@ Rules:
     listEl.innerHTML = entries.map(([uid, p]) => {
       const orgLabel = p && p.orgType
         ? `${p.orgType === "church" ? "Church" : "School"}${p.orgName ? ": " + p.orgName : ""}`
-        : "";
+        : (p && p.imported ? "imported" : "");
       return `
       <div class="leaderboard-row">
         <span class="leaderboard-name">${escapeHtml((p && p.name) || "Participant")}${orgLabel ? ` <span class="muted">· ${escapeHtml(orgLabel)}</span>` : ""}</span>
@@ -1257,9 +1257,9 @@ Rules:
     }).join("");
   }
 
-  function downloadImportCsv(imported, eventName) {
-    const header = ["Name", "Login Email", "Password"];
-    const rows = imported.map((p) => [p.name, p.email, p.password]);
+  function downloadImportCsv(names, eventName) {
+    const header = ["Name"];
+    const rows = names.map((n) => [n]);
     const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const csv = [header, ...rows].map((row) => row.map(csvEscape).join(",")).join("\r\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -1280,28 +1280,48 @@ Rules:
     statusEl.textContent = "";
 
     if (!activeEventId) { errorEl.textContent = "Choose an event first."; return; }
-    const names = $("import-names").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    // Trim, drop blanks, caps and duplicates within the batch.
+    const seen = new Set();
+    const names = [];
+    for (const raw of $("import-names").value.split(/\r?\n/)) {
+      const name = raw.trim();
+      if (!name || name.length > 120) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      names.push(name);
+    }
+    const skipped = $("import-names").value.split(/\r?\n/).filter((s) => s.trim()).length - names.length;
     if (!names.length) { errorEl.textContent = "Paste at least one name, one per line."; return; }
+    if (names.length > 200) { errorEl.textContent = "Import at most 200 participants at a time."; return; }
 
     const btn = $("btn-import-participants");
     const btnText = btn.textContent;
     btn.disabled = true;
     btn.textContent = "Importing\u2026";
     try {
-      const call = firebase.app().functions("europe-west1").httpsCallable("bulkImportParticipants");
-      const res = await call({ eventId: activeEventId, names });
-      const { imported, failed, skipped } = res.data || {};
+      // Roster-only import, written straight from the admin console: the host
+      // is an admin and already has write access to the event tree, so no
+      // Cloud Function (and no Blaze plan) is needed.
+      const participantsRef = db.ref(`events/${activeEventId}/participants`);
+      const updates = {};
+      for (const name of names) {
+        updates[participantsRef.push().key] = {
+          name,
+          email: "",
+          imported: true,
+          importedAt: firebase.database.ServerValue.TIMESTAMP
+        };
+      }
+      await participantsRef.update(updates);
 
-      const parts = [`${imported.length} participant${imported.length === 1 ? "" : "s"} created`];
-      if (skipped) parts.push(`${skipped} blank or duplicate line${skipped === 1 ? "" : "s"} skipped`);
-      if (failed.length) parts.push(`${failed.length} failed (first: ${failed[0].name}: ${failed[0].error})`);
+      const parts = [`${names.length} participant${names.length === 1 ? "" : "s"} added to the roster`];
+      if (skipped > 0) parts.push(`${skipped} blank or duplicate line${skipped === 1 ? "" : "s"} skipped`);
       statusEl.textContent = parts.join(" \u00b7 ");
 
-      if (imported.length) {
-        downloadImportCsv(imported, activeEventData && activeEventData.name);
-        $("import-names").value = "";
-        renderParticipantsOverview();
-      }
+      downloadImportCsv(names, activeEventData && activeEventData.name);
+      $("import-names").value = "";
+      renderParticipantsOverview();
     } catch (err) {
       console.error(err);
       errorEl.textContent = (err && err.message) || "Import failed. Check your connection and try again.";
@@ -1358,6 +1378,178 @@ Rules:
     win.print();
   });
 
+  // ----------------------------------------------------------
+  // HOST-SIDE SCORING ENGINE
+  // On Firebase's free Spark plan the Cloud Functions triggers in
+  // functions/index.js cannot be deployed, so the host console runs
+  // the same scoring itself while it is open. The logic mirrors the
+  // triggers one for one, so moving to Blaze later changes nothing:
+  // deploy the functions and this engine simply stops being needed.
+  // The host console must stay open for the whole live session.
+  // ----------------------------------------------------------
+  let scoringListeners = [];
+
+  function stopScoringEngine() {
+    scoringListeners.forEach(({ ref, cb, type }) => ref.off(type, cb));
+    scoringListeners = [];
+  }
+
+  async function hostScoreAnswer(eventId, sessionId, questionId, userId) {
+    const sessionRoot = db.ref(`events/${eventId}/sessions/${sessionId}`);
+    const answerRef = sessionRoot.child(`answers/${questionId}/${userId}`);
+    try {
+      const answer = (await answerRef.get()).val();
+      if (!answer || answer.scored === true) return;
+
+      const [cfgSnap, sessionSnap, questionSnap, nameSnap] = await Promise.all([
+        db.ref(`events/${eventId}/config`).get(),
+        sessionRoot.get(),
+        db.ref(`events/${eventId}/questions/${questionId}`).get(),
+        db.ref(`events/${eventId}/participants/${userId}/name`).get()
+      ]);
+
+      const cfg = cfgSnap.val() || {};
+      const basePoints = Number(cfg.base_points) || 10;
+      const maxBonus = Number(cfg.max_bonus) || 0;
+
+      const session = sessionSnap.val() || {};
+      const cq = session.currentQuestion || {};
+      const seconds = Number(cq.timeLimit) || Number(cfg.timer_seconds) || 20;
+      const timeLimitMs = seconds * 1000;
+      const startedAt = Number(cq.startedAt) || 0;
+
+      const question = questionSnap.val() || {};
+      const correctIndex = question.correctIndex;
+      const selectedIndex = Number(answer.selectedIndex);
+      const correct =
+        typeof correctIndex === "number" &&
+        Number.isInteger(selectedIndex) &&
+        selectedIndex === correctIndex;
+
+      let points = 0;
+      if (correct) {
+        let answerTimeMs = Number(answer.answerTimeMs);
+        if (!Number.isFinite(answerTimeMs) || answerTimeMs < 0) answerTimeMs = timeLimitMs;
+        // A client that claims a superhuman speed can't earn more than the cap.
+        answerTimeMs = Math.min(answerTimeMs, timeLimitMs);
+        if (session.bonusEnabled && maxBonus > 0 && startedAt > 0) {
+          const fractionRemaining = Math.max(0, (timeLimitMs - answerTimeMs) / timeLimitMs);
+          points = basePoints + Math.round(fractionRemaining * maxBonus);
+        } else {
+          points = basePoints;
+        }
+      }
+
+      // Transaction: only the write that flips scored to true awards the
+      // points, so a second open console can't double-count.
+      const result = await answerRef.transaction((cur) => {
+        if (!cur || cur.scored === true) return; // already scored or voided
+        return { ...cur, correct, points, scored: true, answeredAt: Date.now() };
+      });
+      if (!result.committed) return;
+      const answeredAt = result.snapshot.val().answeredAt;
+
+      const displayName = (nameSnap.exists() && nameSnap.val()) || answer.name || "Participant";
+      await sessionRoot.child(`scores/${userId}`).transaction((current) => {
+        const prev = (current && current.score) || 0;
+        return {
+          name: displayName,
+          score: prev + points,
+          lastAnswerTime: answeredAt
+        };
+      });
+    } catch (err) {
+      console.error(`Scoring failed for ${questionId}/${userId}:`, err);
+    }
+  }
+
+  function startScoringEngine(eventId, sessionId) {
+    stopScoringEngine();
+    const sessionRoot = db.ref(`events/${eventId}/sessions/${sessionId}`);
+    const answersRef = sessionRoot.child("answers");
+    const requestsRef = sessionRoot.child("revealRequests");
+    const questionWatch = {};
+    const requestWatch = {};
+
+    function watchQuestionAnswers(qSnap) {
+      const qid = qSnap.key;
+      if (questionWatch[qid]) return;
+      const qRef = answersRef.child(qid);
+      const cb = (aSnap) => hostScoreAnswer(eventId, sessionId, qid, aSnap.key);
+      qRef.on("child_added", cb);
+      questionWatch[qid] = { ref: qRef, cb, type: "child_added" };
+      scoringListeners.push(questionWatch[qid]);
+    }
+
+    function unwatchQuestionAnswers(qSnap) {
+      const w = questionWatch[qSnap.key];
+      if (!w) return;
+      w.ref.off(w.type, w.cb);
+      delete questionWatch[qSnap.key];
+      scoringListeners = scoringListeners.filter((l) => l !== w);
+    }
+
+    answersRef.on("child_added", watchQuestionAnswers);
+    scoringListeners.push({ ref: answersRef, cb: watchQuestionAnswers, type: "child_added" });
+    answersRef.on("child_removed", unwatchQuestionAnswers);
+    scoringListeners.push({ ref: answersRef, cb: unwatchQuestionAnswers, type: "child_removed" });
+
+    // Countdown-zero reveal requests: the same atomic live -> reveal flip
+    // the revealOnTimeout trigger performs, guarded to the live question.
+    function watchQuestionRequests(rSnap) {
+      const qid = rSnap.key;
+      if (requestWatch[qid]) return;
+      const rRef = requestsRef.child(qid);
+      const cb = (uSnap) => {
+        sessionRoot.transaction((session) => {
+          if (!session || session.status !== "live") return session;
+          if (!session.currentQuestion || session.currentQuestion.id !== qid) return session;
+          return { ...session, status: "reveal" };
+        }).then(() => uSnap.ref.remove().catch(() => {}));
+      };
+      rRef.on("child_added", cb);
+      requestWatch[qid] = { ref: rRef, cb, type: "child_added" };
+      scoringListeners.push(requestWatch[qid]);
+    }
+    requestsRef.on("child_added", watchQuestionRequests);
+    scoringListeners.push({ ref: requestsRef, cb: watchQuestionRequests, type: "child_added" });
+
+    // The moment the session reaches reveal or ends, copy the correct
+    // answer into the current question (attachCorrectIndexOnReveal), and
+    // when it ends, sweep any answer that slipped through unscored.
+    const onSessionChange = (snap) => {
+      const session = snap.val();
+      if (!session || !session.currentQuestion) return;
+      if (session.status === "reveal" || session.status === "ended") {
+        if (typeof session.currentQuestion.correctIndex !== "number") {
+          db.ref(`events/${eventId}/questions/${session.currentQuestion.id}`).get().then((qSnap) => {
+            const q = qSnap.val();
+            if (!q || typeof q.correctIndex !== "number") return;
+            return snap.ref.child("currentQuestion/correctIndex").set(q.correctIndex);
+          }).catch((err) => console.error(err));
+        }
+        if (session.status === "ended") sweepUnscoredAnswers();
+      }
+    };
+    sessionRoot.on("value", onSessionChange);
+    scoringListeners.push({ ref: sessionRoot, cb: onSessionChange, type: "value" });
+
+    async function sweepUnscoredAnswers() {
+      try {
+        const answersSnap = await answersRef.get();
+        if (!answersSnap.exists()) return;
+        const byQuestion = answersSnap.val();
+        for (const qid of Object.keys(byQuestion)) {
+          for (const uid of Object.keys(byQuestion[qid] || {})) {
+            hostScoreAnswer(eventId, sessionId, qid, uid);
+          }
+        }
+      } catch (err) {
+        console.error("Final scoring sweep failed:", err);
+      }
+    }
+  }
+
   function attachLiveListeners() {
     const sessionRef = db.ref(`events/${activeEventId}/sessions/${activeSessionId}`);
     const cb = (snap) => {
@@ -1376,11 +1568,14 @@ Rules:
     };
     participantsRef.on("value", pcb);
     liveListeners.push({ ref: participantsRef, cb: pcb });
+
+    startScoringEngine(activeEventId, activeSessionId);
   }
 
   function detachLiveListeners() {
     liveListeners.forEach(({ ref, cb }) => ref.off("value", cb));
     liveListeners = [];
+    stopScoringEngine();
     currentLiveEventId = null;
   }
 
