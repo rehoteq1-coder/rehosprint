@@ -34,14 +34,16 @@ const firebaseConfig = {
 // same browser at the same time. admin.html sets window.REHO_AUTH_ROLE =
 // "admin" before this file loads; every other page defaults to "participant".
 const ROLE = window.REHO_AUTH_ROLE || "participant";
-if (ROLE === "admin") {
-  firebase.initializeApp(firebaseConfig);
-} else {
-  firebase.initializeApp(firebaseConfig, "participant");
-}
+const app = ROLE === "admin"
+  ? firebase.initializeApp(firebaseConfig)
+  : firebase.initializeApp(firebaseConfig, "participant");
 
-const auth = firebase.auth();
-const db = firebase.database();
+// IMPORTANT: auth()/database() without an app argument always resolve on the
+// "[DEFAULT]" app, so on participant pages (where only the named app exists)
+// they would throw "No Firebase App '[DEFAULT]'". Always go through the app
+// instance we just created.
+const auth = app.auth();
+const db = app.database();
 
 // Expose globally for other scripts (admin.js, display.js, participant.js)
 window.auth = auth;
