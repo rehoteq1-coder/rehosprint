@@ -154,7 +154,13 @@
       "auth/wrong-password": "Incorrect password. Try again.",
       "auth/email-already-in-use": "That email/phone is already registered. Try logging in instead.",
       "auth/invalid-email": "Please enter a valid email address.",
-      "auth/weak-password": "Password should be at least 6 characters."
+      "auth/weak-password": "Password should be at least 6 characters.",
+      // Firebase's "email enumeration protection" collapses wrong-password and
+      // unknown-email into one code, so it must read as a credential problem,
+      // not a generic failure.
+      "auth/invalid-credential": "Email or password is incorrect. Try again, or register first.",
+      "auth/network-request-failed": "Network problem. Check your internet connection and try again.",
+      "auth/too-many-requests": "Too many attempts. Wait a minute and try again."
     };
     return map[code] || "Something went wrong. Please try again.";
   }
