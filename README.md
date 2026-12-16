@@ -59,6 +59,11 @@ award themselves points.
 
 1. In the host console, create an event. It gets a PIN like `SPR-XXXX` and
    a registration link you can copy for contestants.
+   Contestants can also scan instead of typing: the Participants tab has
+   **Show Join QR**, which opens a printable QR code for the event. Scanning
+   it lands contestants straight on the registration step, where they choose
+   whether they are joining through a school or a church (saved with their
+   roster entry and visible to the host).
 2. Import questions with the CSV upload (template:
    `question-template.csv`, columns `question, optionA, optionB,
    optionC, optionD, correct`), or add them one by one, or generate a
