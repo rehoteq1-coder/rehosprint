@@ -1,27 +1,23 @@
 // ============================================================
 // RehoSprint — Firebase Configuration
-// Project: rehoteq-sprint
+// Project: rehosprint-app (rebuilt on the rehoteq1 account)
 // ============================================================
-// Boss T: replace the placeholder values below with the config
-// from your Firebase Console (Project Settings > General >
-// "Your apps" > Web app). Also enable:
-//   - Realtime Database (europe-west1, matches RSMS/R.OMNIFLUX)
-//   - Authentication > Sign-in method > Email/Password
+// Config below is the live config of Firebase project rehosprint-app
+// (web app "RehoSprint", registered Dec 2026). The apiKey must be the
+// one from THIS project's console: Project Settings > General >
+// "Your apps" > RehoSprint > SDK setup and configuration.
+//   - Realtime Database: rehosprint-app-default-rtdb (europe-west1)
+//   - Authentication: Anonymous + Email/Password enabled
 // ============================================================
 
 const firebaseConfig = {
-  apiKey: "AIzaSyDX1QQFb9K2nm1LZpQNLRZpuhgGfWTiSjs",
-  authDomain: "rehosprint.firebaseapp.com",
-  // NOTE (Boss T): fill this in once Realtime Database is created —
-  // Firebase Console > Build > Realtime Database > Create Database.
-  // The URL shown there depends on the region you pick, e.g.:
-  //   https://rehosprint-default-rtdb.europe-west1.firebasedatabase.app   (Europe)
-  //   https://rehosprint-default-rtdb.firebaseio.com                     (US default)
-  databaseURL: "https://rehosprint-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "rehosprint",
-  storageBucket: "rehosprint.firebasestorage.app",
-  messagingSenderId: "898391629712",
-  appId: "1:898391629712:web:f1a49889ea5bf37a345d15"
+  apiKey: "REPLACE_WITH_REHOSPRINT_APP_API_KEY",  // <-- paste the apiKey from the console here
+  authDomain: "rehosprint-app.firebaseapp.com",
+  databaseURL: "https://rehosprint-app-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "rehosprint-app",
+  storageBucket: "rehosprint-app.firebasestorage.app",
+  messagingSenderId: "1034327268900",
+  appId: "1:1034327268900:web:fc7ae2098ea334306482b1"
 };
 
 // Initialize Firebase (compat SDK — matches RSMS/R.OMNIFLUX pattern
