@@ -157,8 +157,16 @@ const RehoSprint = (() => {
     };
     connectedRef.on("value", connectedCb);
     listeners.push({ ref: connectedRef, cb: connectedCb });
+    // Slow safety re-read: a socket can stay alive while its event stream
+    // silently stalls (seen live on Dec 16 on flaky mobile networks), so no
+    // child event and no reconnect fires anything. A once-every-10s re-read
+    // guarantees every screen catches up on its own, no matter what stalled.
+    const safetyTimer = setInterval(() => {
+      if (!stopped.value) scheduleRefresh();
+    }, 10000);
     return () => {
       stopped.value = true;
+      clearInterval(safetyTimer);
       if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; }
       listeners.forEach(({ ref, cb }) => ref.off("value", cb));
     };

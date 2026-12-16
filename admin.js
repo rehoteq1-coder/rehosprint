@@ -486,6 +486,8 @@
     const ref = db.ref(`events/${eventId}/sessions/${activeSessionId}/answers/${questionId}`);
     const cb = (snap) => {
       answeredUids = snap.exists() ? snap.val() : {};
+      const statEl = $("stat-answered");
+      if (statEl) statEl.textContent = Object.keys(answeredUids).length;
       renderParticipantsList();
     };
     ref.on("value", cb);
@@ -1388,10 +1390,14 @@ Rules:
   // The host console must stay open for the whole live session.
   // ----------------------------------------------------------
   let scoringListeners = [];
+  let sweepTimer = null;
+  let activeSweepFn = null;
 
   function stopScoringEngine() {
     scoringListeners.forEach(({ ref, cb, type }) => ref.off(type, cb));
     scoringListeners = [];
+    if (sweepTimer) { clearInterval(sweepTimer); sweepTimer = null; }
+    activeSweepFn = null;
   }
 
   async function hostScoreAnswer(eventId, sessionId, questionId, userId) {
@@ -1463,6 +1469,18 @@ Rules:
     }
   }
 
+  // Recover fast when the connection comes back or the tab becomes visible
+  // again: background tabs get their timers throttled, and a reconnect may
+  // have missed events, so run a sweep instead of waiting for the next tick.
+  db.ref(".info/connected").on("value", (snap) => {
+    if (snap.val() === true && activeSweepFn) {
+      setTimeout(() => { if (activeSweepFn) activeSweepFn(); }, 500);
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && activeSweepFn) activeSweepFn();
+  });
+
   function startScoringEngine(eventId, sessionId) {
     stopScoringEngine();
     const sessionRoot = db.ref(`events/${eventId}/sessions/${sessionId}`);
@@ -1496,16 +1514,21 @@ Rules:
 
     // Countdown-zero reveal requests: the same atomic live -> reveal flip
     // the revealOnTimeout trigger performs, guarded to the live question.
+    // The guard reads fresh server state inside the transaction, so it is
+    // safe to call from the sweep too, even when the local view is stale.
+    function flipToReveal(qid) {
+      return sessionRoot.transaction((session) => {
+        if (!session || session.status !== "live") return session;
+        if (!session.currentQuestion || session.currentQuestion.id !== qid) return session;
+        return { ...session, status: "reveal" };
+      });
+    }
     function watchQuestionRequests(rSnap) {
       const qid = rSnap.key;
       if (requestWatch[qid]) return;
       const rRef = requestsRef.child(qid);
       const cb = (uSnap) => {
-        sessionRoot.transaction((session) => {
-          if (!session || session.status !== "live") return session;
-          if (!session.currentQuestion || session.currentQuestion.id !== qid) return session;
-          return { ...session, status: "reveal" };
-        }).then(() => uSnap.ref.remove().catch(() => {}));
+        flipToReveal(qid).then(() => uSnap.ref.remove().catch(() => {}));
       };
       rRef.on("child_added", cb);
       requestWatch[qid] = { ref: rRef, cb, type: "child_added" };
@@ -1513,6 +1536,71 @@ Rules:
     }
     requestsRef.on("child_added", watchQuestionRequests);
     scoringListeners.push({ ref: requestsRef, cb: watchQuestionRequests, type: "child_added" });
+
+    // ------------------------------------------------------------
+    // SELF-HEALING SWEEP
+    // A live connection can stall silently: the socket stays up and
+    // writes keep flowing, but the event stream stops delivering, so
+    // the answered counter freezes, answers go unscored and reveal
+    // requests pile up while everyone waits (seen live on Dec 16,
+    // ~18:13, from question 28 onward). Every 10 seconds this re-reads
+    // the small session paths directly and does whatever the live
+    // listeners would have done, so the console recovers on its own.
+    // ------------------------------------------------------------
+    async function runSweep() {
+      if (!sessionData) return;
+      try {
+        const [statusSnap, cqSnap, answersSnap, reqSnap] = await Promise.all([
+          sessionRoot.child("status").get(),
+          sessionRoot.child("currentQuestion").get(),
+          answersRef.get(),
+          requestsRef.get()
+        ]);
+        const freshStatus = statusSnap.val();
+        const freshCq = cqSnap.val();
+
+        // Score anything the live listeners missed.
+        if (answersSnap.exists()) {
+          const byQuestion = answersSnap.val();
+          for (const qid of Object.keys(byQuestion)) {
+            const perUser = byQuestion[qid] || {};
+            for (const uid of Object.keys(perUser)) {
+              if (perUser[uid] && perUser[uid].scored !== true) {
+                hostScoreAnswer(eventId, sessionId, qid, uid);
+              }
+            }
+          }
+        }
+
+        // Flip a stalled reveal; the transaction guard keeps it safe.
+        if (freshStatus === "live" && reqSnap.exists()) {
+          const pending = reqSnap.val();
+          for (const qid of Object.keys(pending)) {
+            if (pending[qid] && Object.keys(pending[qid]).length) flipToReveal(qid);
+          }
+        }
+
+        // Re-render the view when the cached copy went stale.
+        if (freshStatus !== sessionData.status ||
+            (freshCq || {}).id !== ((sessionData.currentQuestion || {}).id)) {
+          if (freshCq) sessionData.currentQuestion = freshCq;
+          sessionData.status = freshStatus;
+          renderLiveState();
+        }
+
+        // Refresh the answered counter and roster from live data.
+        if (freshCq && answersSnap.exists() && answersSnap.val()[freshCq.id]) {
+          answeredUids = answersSnap.val()[freshCq.id];
+          const statEl = $("stat-answered");
+          if (statEl) statEl.textContent = Object.keys(answeredUids).length;
+          renderParticipantsList();
+        }
+      } catch (err) {
+        console.error("Scoring sweep failed:", err);
+      }
+    }
+    activeSweepFn = runSweep;
+    sweepTimer = setInterval(runSweep, 10000);
 
     // The moment the session reaches reveal or ends, copy the correct
     // answer into the current question (attachCorrectIndexOnReveal), and

@@ -47,11 +47,18 @@
       <p class="d-fastest-title">⚡ Fastest Correct Answers</p>
       <div class="d-fastest-list" id="d-fastest-list"></div>
     </div>
+    <div class="d-answer-times" id="d-answer-times"></div>
   </section>
 
   <!-- CHAMPIONS LADDER -->
   <section id="d-ended" class="d-panel">
     <h1 class="d-ladder-title">🏆 Champions Ladder</h1>
+    <div class="d-champion hidden" id="d-champion">
+      <div class="d-champion-crown">👑</div>
+      <p class="d-champion-label">Champion</p>
+      <h2 class="d-champion-name" id="d-champion-name">—</h2>
+      <p class="d-champion-score" id="d-champion-score">—</p>
+    </div>
     <div class="d-ladder" id="d-ladder"></div>
   </section>
 
@@ -80,5 +87,7 @@
   <script src="firebase-config.js"></script>
   <script src="shared.js"></script>
   <script src="display.js"></script>
+  <canvas id="d-celebration-canvas" aria-hidden="true"></canvas>
+  <p class="d-sound-hint hidden" id="d-sound-hint">🔊 Tap the screen for celebration sound</p>
 </body>
 </html>
