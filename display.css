@@ -185,3 +185,41 @@
 .d-ladder-row:nth-child(3) .d-ladder-rank { color: #D0925A; }
 .d-ladder-name { flex: 1; font-size: 20px; font-weight: 700; text-align: left; }
 .d-ladder-score { font-family: 'JetBrains Mono', monospace; font-size: 22px; font-weight: 700; color: var(--orange); }
+
+/* ----------------------------------------------------------
+   CHAMPION CELEBRATION
+   ---------------------------------------------------------- */
+#d-celebration-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 40; }
+.d-sound-hint {
+  position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+  background: rgba(10, 10, 18, 0.78); color: #fff; padding: 8px 18px;
+  border-radius: 999px; font-size: 15px; font-weight: 500;
+  border: 1px solid rgba(255, 255, 255, 0.22); z-index: 50;
+}
+.d-champion { text-align: center; margin-bottom: 18px; animation: d-champ-pop 0.6s ease-out both; }
+.d-champion-crown { font-size: 52px; }
+.d-champion-label { text-transform: uppercase; letter-spacing: 4px; color: #FFD35C; font-weight: 700; font-size: 14px; }
+.d-champion-name {
+  font-family: 'Archivo Black', sans-serif; font-size: clamp(34px, 6vw, 56px);
+  background: linear-gradient(90deg, #FFD35C, #FF7A1A);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.d-champion-score { font-family: 'JetBrains Mono', monospace; font-size: 20px; color: var(--muted); }
+@keyframes d-champ-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* Answer-time chips on the reveal screen */
+.d-answer-times { margin-top: 14px; width: 100%; max-width: 700px; }
+.d-times-title { color: var(--muted); font-size: 13px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; text-align: center; }
+.d-times-list { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.d-time-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px; padding: 5px 12px; font-size: 15px;
+  opacity: 0; animation: d-chip-in 0.4s ease-out both;
+}
+.d-time-chip b { font-family: 'JetBrains Mono', monospace; font-size: 14px; }
+.d-time-chip.correct b { color: #4ADE80; }
+@keyframes d-chip-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Total time column on the champions ladder */
+.d-ladder-time { font-family: 'JetBrains Mono', monospace; font-size: 16px; color: var(--muted); width: 70px; text-align: right; }

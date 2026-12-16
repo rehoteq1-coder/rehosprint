@@ -115,6 +115,10 @@
       if (newId !== activeSessionId) {
         if (activeSessionId && stopSessionMeta) stopSessionMeta();
         if (stopAnsweredCount) { stopAnsweredCount(); stopAnsweredCount = null; }
+        stopCelebration();
+        lastQuestionId = null;
+        lastRevealedQuestionId = null;
+        lastLeaderboard = [];
         activeSessionId = newId;
         // Narrow meta-only subscription (avoids re-downloading answers/scores).
         stopSessionMeta = RehoSprint.watchSessionMeta(
@@ -174,6 +178,10 @@
       if (stopAnsweredCount) { stopAnsweredCount(); stopAnsweredCount = null; }
       renderLadder();
       showPanel("d-ended");
+      if (celebratedSessionId !== activeSessionId) {
+        celebratedSessionId = activeSessionId;
+        startCelebration();
+      }
     }
   }
 
@@ -197,9 +205,13 @@
   // Reveals participants who answered correctly, fastest first, with a
   // staggered "climb the ladder" animation — slowest appears first (bottom),
   // fastest appears last (top) for a countdown-style suspense build.
+  // Below it, the time every participant spent answering is shown, correct
+  // or not, so the room can see who answered and how fast.
   async function renderFastestList(cq) {
     const listEl = $("d-fastest-list");
+    const timesEl = $("d-answer-times");
     listEl.innerHTML = "";
+    if (timesEl) timesEl.innerHTML = "";
 
     const snap = await db.ref(`events/${eventId}/sessions/${activeSessionId}/answers/${cq.id}`).get();
     if (!snap.exists()) return;
@@ -209,8 +221,6 @@
       .filter(([, a]) => a.correct)
       .map(([uid, a]) => ({ uid, ...a }))
       .sort((a, b) => a.answerTimeMs - b.answerTimeMs);
-
-    if (!correctEntries.length) return;
 
     // Append slowest -> fastest. Container is column-reverse, so the last
     // element appended renders at the top: the fastest answer lands last.
@@ -230,6 +240,29 @@
       `;
       listEl.appendChild(row);
     });
+
+    if (!timesEl) return;
+    const everyone = Object.entries(answers)
+      .map(([uid, a]) => ({ uid, ...a }))
+      .filter((a) => typeof a.answerTimeMs === "number")
+      .sort((a, b) => a.answerTimeMs - b.answerTimeMs);
+    if (everyone.length <= correctEntries.length) return;
+    const title = document.createElement("p");
+    title.className = "d-times-title";
+    title.textContent = "Time spent answering";
+    timesEl.appendChild(title);
+    const wrap = document.createElement("div");
+    wrap.className = "d-times-list";
+    everyone.forEach((entry, i) => {
+      const name = (participantsMap[entry.uid] && participantsMap[entry.uid].name) || "Participant";
+      const chip = document.createElement("span");
+      chip.className = "d-time-chip" + (entry.correct ? " correct" : "");
+      chip.style.animationDelay = `${0.2 + i * 0.08}s`;
+      chip.innerHTML = `${escapeHtml(name)}<b>${(entry.answerTimeMs / 1000).toFixed(1)}s</b>` +
+        (entry.correct ? "\u2713" : "\u2717");
+      wrap.appendChild(chip);
+    });
+    timesEl.appendChild(wrap);
   }
 
   function watchAnsweredCount(cq) {
@@ -280,9 +313,28 @@
       .catch((err) => console.error("Auto-reveal failed:", err));
   }
 
+  let lastLeaderboard = [];
+
   async function renderLadder() {
     const snap = await db.ref(`events/${eventId}/sessions/${activeSessionId}/scores`).get();
     const leaderboard = RehoSprint.buildLeaderboard(snap.val());
+    lastLeaderboard = leaderboard;
+
+    // Total time each participant spent answering across the whole session.
+    let totalTimeMs = {};
+    try {
+      const ansSnap = await db.ref(`events/${eventId}/sessions/${activeSessionId}/answers`).get();
+      if (ansSnap.exists()) {
+        Object.values(ansSnap.val()).forEach((perUser) => {
+          Object.entries(perUser || {}).forEach(([uid, a]) => {
+            if (a && typeof a.answerTimeMs === "number") {
+              totalTimeMs[uid] = (totalTimeMs[uid] || 0) + a.answerTimeMs;
+            }
+          });
+        });
+      }
+    } catch (err) { console.error("Reading answer times failed:", err); }
+
     const el = $("d-ladder");
     if (!leaderboard.length) {
       el.innerHTML = `<p class="d-question-text">No scores recorded this session.</p>`;
@@ -292,6 +344,7 @@
       <div class="d-ladder-row">
         <span class="d-ladder-rank">#${entry.rank}</span>
         <span class="d-ladder-name">${escapeHtml(entry.name || "Participant")}</span>
+        <span class="d-ladder-time">${totalTimeMs[entry.participantId] ? (totalTimeMs[entry.participantId] / 1000).toFixed(1) + "s" : ""}</span>
         <span class="d-ladder-score">${entry.score} pts</span>
       </div>
     `).join("");
@@ -302,4 +355,233 @@
     div.textContent = str || "";
     return div.innerHTML;
   }
+
+  // ----------------------------------------------------------
+  // CHAMPION CELEBRATION
+  // When the session ends: a gold champion banner on the ladder,
+  // bubble + confetti blasts on a full-screen canvas, and a
+  // synthesized victory fanfare with bubble pops. No audio files:
+  // everything is generated in the browser. Browsers only allow
+  // sound after the screen has been tapped once, so the banner
+  // shows a small hint until then.
+  // ----------------------------------------------------------
+  let celebratedSessionId = null;
+  let fanfareSessionId = null;
+  let celebCanvas = null;
+  let celebCtx = null;
+  let celebParticles = [];
+  let celebRaf = null;
+  let audioCtx = null;
+  let audioReady = false;
+  const CELEB_COLORS = ["#FF7A1A", "#FFD35C", "#22D3EE", "#A78BFA", "#34D399", "#FFFFFF"];
+
+  document.addEventListener("pointerdown", () => {
+    const wasReady = audioReady;
+    if (initAudio() && !wasReady) {
+      const endedPanel = $("d-ended");
+      if (endedPanel && endedPanel.classList.contains("active") && fanfareSessionId !== activeSessionId) {
+        fanfareSessionId = activeSessionId;
+        playFanfare();
+      }
+    }
+  });
+
+  function initAudio() {
+    if (audioReady) return true;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      audioCtx = audioCtx || new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      audioReady = audioCtx.state === "running";
+      if (audioReady) {
+        const hint = $("d-sound-hint");
+        if (hint) hint.classList.add("hidden");
+      }
+      return audioReady;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function playFanfare() {
+    if (!initAudio()) return;
+    const ctx = audioCtx;
+    const t0 = ctx.currentTime + 0.05;
+    const master = ctx.createGain();
+    master.gain.value = 0.5;
+    master.connect(ctx.destination);
+    const note = (freq, at, dur, type, vol) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, at);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(vol, at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      osc.connect(g);
+      g.connect(master);
+      osc.start(at);
+      osc.stop(at + dur + 0.05);
+    };
+    const chord = [261.63, 329.63, 392.0, 523.25];
+    chord.forEach((f, i) => note(f, t0 + i * 0.16, 0.35, "triangle", 0.35));
+    chord.forEach((f) => note(f, t0 + 0.7, 1.4, "sawtooth", 0.1));
+    note(chord[3] * 2, t0 + 0.7, 1.4, "sine", 0.15);
+    chord.forEach((f, i) => note(f * 2, t0 + 0.9 + i * 0.12, 0.5, "sine", 0.12));
+  }
+
+  function playPops(count) {
+    if (!initAudio()) return;
+    const ctx = audioCtx;
+    for (let i = 0; i < count; i++) {
+      const at = ctx.currentTime + Math.random() * 1.2;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "sine";
+      const f = 400 + Math.random() * 700;
+      osc.frequency.setValueAtTime(f, at);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.8, at + 0.06);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.18, at + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + 0.15);
+    }
+  }
+
+  function ensureCelebCanvas() {
+    if (celebCanvas) return;
+    celebCanvas = $("d-celebration-canvas");
+    celebCtx = celebCanvas ? celebCanvas.getContext("2d") : null;
+  }
+
+  function sizeCelebCanvas() {
+    if (!celebCanvas || !celebCtx) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    celebCanvas.width = window.innerWidth * dpr;
+    celebCanvas.height = window.innerHeight * dpr;
+    celebCanvas.style.width = window.innerWidth + "px";
+    celebCanvas.style.height = window.innerHeight + "px";
+    celebCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function spawnBubbles(n) {
+    const h = window.innerHeight;
+    for (let i = 0; i < n; i++) {
+      celebParticles.push({
+        kind: "bubble",
+        x: Math.random() * window.innerWidth,
+        y: h + 10 + Math.random() * 60,
+        r: 5 + Math.random() * 16,
+        vy: -(60 + Math.random() * 120) / 60,
+        wobble: Math.random() * Math.PI * 2
+      });
+    }
+  }
+
+  function spawnConfetti(n) {
+    for (let i = 0; i < n; i++) {
+      celebParticles.push({
+        kind: "confetti",
+        x: Math.random() * window.innerWidth,
+        y: -10 - Math.random() * 90,
+        r: 3 + Math.random() * 5,
+        vy: 2 + Math.random() * 3,
+        vx: (Math.random() - 0.5) * 2,
+        rot: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 0.25,
+        color: CELEB_COLORS[Math.floor(Math.random() * CELEB_COLORS.length)]
+      });
+    }
+  }
+
+  function celebLoop() {
+    if (!celebCtx) return;
+    const w = window.innerWidth, h = window.innerHeight;
+    celebCtx.clearRect(0, 0, w, h);
+    celebParticles = celebParticles.filter((p) => {
+      if (p.kind === "bubble") {
+        p.y += p.vy;
+        p.wobble += 0.04;
+        p.x += Math.sin(p.wobble) * 0.8;
+        if (p.y < -p.r * 2) return false;
+        celebCtx.beginPath();
+        celebCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        celebCtx.strokeStyle = "rgba(255,255,255,0.75)";
+        celebCtx.lineWidth = 1.5;
+        celebCtx.stroke();
+        celebCtx.beginPath();
+        celebCtx.arc(p.x - p.r * 0.3, p.y - p.r * 0.3, p.r * 0.25, 0, Math.PI * 2);
+        celebCtx.fillStyle = "rgba(255,255,255,0.5)";
+        celebCtx.fill();
+      } else {
+        p.y += p.vy;
+        p.x += p.vx;
+        p.rot += p.vr;
+        if (p.y > h + 20) return false;
+        celebCtx.save();
+        celebCtx.translate(p.x, p.y);
+        celebCtx.rotate(p.rot);
+        celebCtx.fillStyle = p.color;
+        celebCtx.fillRect(-p.r, -p.r * 0.6, p.r * 2, p.r * 1.2);
+        celebCtx.restore();
+      }
+      return true;
+    });
+    if (celebParticles.length) {
+      celebRaf = requestAnimationFrame(celebLoop);
+    } else {
+      celebRaf = null;
+      celebCtx.clearRect(0, 0, w, h);
+    }
+  }
+
+  function startCelebration() {
+    ensureCelebCanvas();
+    if (!celebCanvas || !celebCtx) return;
+    sizeCelebCanvas();
+    const champ = lastLeaderboard[0];
+    const banner = $("d-champion");
+    if (banner) {
+      if (champ) {
+        $("d-champion-name").textContent = champ.name || "Participant";
+        $("d-champion-score").textContent = `${champ.score} pts`;
+        banner.classList.remove("hidden");
+      } else {
+        banner.classList.add("hidden");
+      }
+    }
+    const hint = $("d-sound-hint");
+    if (hint) hint.classList.toggle("hidden", audioReady);
+    if (initAudio() && fanfareSessionId !== activeSessionId) {
+      fanfareSessionId = activeSessionId;
+      playFanfare();
+    }
+    const blast = () => {
+      spawnBubbles(60);
+      spawnConfetti(80);
+      playPops(14);
+      if (!celebRaf) celebRaf = requestAnimationFrame(celebLoop);
+    };
+    blast();
+    setTimeout(blast, 2500);
+    setTimeout(blast, 5000);
+  }
+
+  function stopCelebration() {
+    if (celebRaf) { cancelAnimationFrame(celebRaf); celebRaf = null; }
+    celebParticles = [];
+    if (celebCtx && celebCanvas) celebCtx.clearRect(0, 0, celebCanvas.width, celebCanvas.height);
+    celebratedSessionId = null;
+    fanfareSessionId = null;
+    const banner = $("d-champion");
+    if (banner) banner.classList.add("hidden");
+    const hint = $("d-sound-hint");
+    if (hint) hint.classList.add("hidden");
+  }
+
+  window.addEventListener("resize", () => { if (celebRaf) sizeCelebCanvas(); });
 })();
