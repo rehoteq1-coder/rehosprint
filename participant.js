@@ -112,9 +112,14 @@
     }
 
     if (status === RehoSprint.SESSION_STATUS.REVEAL) {
-      if (lastRenderedStatus !== "reveal" || cq.id !== lastRenderedQuestionId) {
-        lastRenderedQuestionId = cq.id;
-      }
+      // Never touch lastRenderedQuestionId here. When the host advances, the
+      // meta children (currentIndex, currentQuestion, status) arrive as
+      // separate child events, so a currentQuestion event for the NEXT
+      // question can land while status is still the stale "reveal". Recording
+      // that id here made the following LIVE event think the question was
+      // already rendered, leaving participants locked on the previous question
+      // with a restarted timer. (The display screen tracks its reveal in a
+      // separate variable and never had this bug.)
       renderReveal(cq);
       showPanel("p-reveal");
       lastRenderedStatus = status;
