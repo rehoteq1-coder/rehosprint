@@ -42,6 +42,7 @@
     <nav class="admin-nav">
       <button class="nav-btn active" data-view="events">Events</button>
       <button class="nav-btn" data-view="schools" disabled>Schools</button>
+      <button class="nav-btn" data-view="participants" disabled>Participants</button>
       <button class="nav-btn" data-view="draw" disabled>Draw</button>
       <button class="nav-btn" data-view="questions" disabled>Questions</button>
       <button class="nav-btn" data-view="sessions" disabled>Run Session</button>
@@ -123,6 +124,30 @@
         <div id="schools-list" class="schools-list">
           <p class="muted">No schools registered yet.</p>
         </div>
+      </div>
+    </div>
+
+    <!-- ---------- PARTICIPANTS VIEW ---------- -->
+    <div class="admin-view" id="view-participants">
+      <div class="active-event-banner">
+        Participants for: <strong id="active-event-name-participants">—</strong>
+        <span class="pin-badge" id="active-event-pin-participants"></span>
+      </div>
+
+      <div class="card">
+        <h2>Bulk Import Participants</h2>
+        <p class="hint">Paste one participant name per line. RehoSprint creates a login for each one and downloads a CSV with the name, login email and password to hand out on contest day.</p>
+        <label for="import-names">Participant Names (one per line)</label>
+        <textarea id="import-names" rows="8" style="width:100%; box-sizing:border-box;" placeholder="Ade Okafor&#10;Blessing Eze&#10;Chidi Nwosu"></textarea>
+        <p class="error" id="import-error"></p>
+        <button id="btn-import-participants" class="btn-primary">Import Participants</button>
+        <p class="hint" id="import-status" style="margin-top:10px;"></p>
+      </div>
+
+      <div class="card">
+        <h2>Current Roster</h2>
+        <p class="hint" id="import-roster-count">0 participants</p>
+        <div id="participants-overview" class="leaderboard-list"></div>
       </div>
     </div>
 

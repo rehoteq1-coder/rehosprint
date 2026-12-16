@@ -174,3 +174,104 @@ exports.attachCorrectIndexOnReveal = onValueWritten(
     return after.ref.child("currentQuestion/correctIndex").set(q.correctIndex);
   }
 );
+
+// ------------------------------------------------------------
+// 4. Bulk participant import
+// ------------------------------------------------------------
+// A host pastes a list of contestant names in the admin console; this
+// callable creates an Auth account for each one (login email + password
+// generated here, shown to the host exactly once), writes the participant
+// roster node, and reports per-name success or failure. The Admin SDK
+// bypasses database rules, so no rule change is needed.
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const crypto = require("crypto");
+
+const IMPORT_EMAIL_DOMAIN = "contest.rehoteq.com";
+const MAX_IMPORT_BATCH = 120; // keeps one call well inside the 60s timeout
+
+function slugify(name) {
+  const slug = String(name)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ".")
+    .replace(/^\.+|\.+$/g, "")
+    .slice(0, 24);
+  return slug || "player";
+}
+
+function randomPassword() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  const bytes = crypto.randomBytes(12);
+  let out = "";
+  for (const b of bytes) out += alphabet[b % alphabet.length];
+  return out;
+}
+
+exports.bulkImportParticipants = onCall(
+  { region: "europe-west1", cors: true },
+  async (request) => {
+    const uid = request.auth && request.auth.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Sign in as a host first.");
+    const adminSnap = await admin.database().ref(`admins/${uid}`).get();
+    if (!adminSnap.exists()) {
+      throw new HttpsError("permission-denied", "Only a RehoSprint host can import participants.");
+    }
+
+    const eventId = String((request.data && request.data.eventId) || "");
+    const rawNames = Array.isArray(request.data && request.data.names) ? request.data.names : [];
+    if (!eventId) throw new HttpsError("invalid-argument", "No event was selected.");
+
+    const eventSnap = await admin.database().ref(`events/${eventId}/name`).get();
+    if (!eventSnap.exists()) throw new HttpsError("invalid-argument", "That event doesn't exist.");
+
+    // Trim, drop blanks and duplicates within the batch.
+    const seen = new Set();
+    const names = [];
+    for (const raw of rawNames) {
+      const name = String(raw || "").trim();
+      if (!name || name.length > 120) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      names.push(name);
+    }
+    const skipped = rawNames.length - names.length;
+    if (!names.length) {
+      throw new HttpsError("invalid-argument", "Give at least one participant name, one per line.");
+    }
+    if (names.length > MAX_IMPORT_BATCH) {
+      throw new HttpsError("invalid-argument", `Import at most ${MAX_IMPORT_BATCH} participants at a time.`);
+    }
+
+    const imported = [];
+    const failed = [];
+    const participantsRef = admin.database().ref(`events/${eventId}/participants`);
+    for (const name of names) {
+      try {
+        let user = null;
+        let email = "";
+        let password = "";
+        for (let attempt = 0; attempt < 3 && !user; attempt++) {
+          email = `${slugify(name)}.${crypto.randomBytes(3).toString("hex")}@${IMPORT_EMAIL_DOMAIN}`;
+          password = randomPassword();
+          try {
+            user = await admin.auth().createUser({ email, password, displayName: name });
+          } catch (err) {
+            if (err && err.code === "auth/email-already-exists") continue;
+            throw err;
+          }
+        }
+        if (!user) throw new Error("couldn't generate a unique login for this name");
+        await participantsRef.child(user.uid).set({
+          name,
+          email,
+          importedAt: admin.database.ServerValue.TIMESTAMP,
+        });
+        imported.push({ name, email, password });
+      } catch (err) {
+        console.error(`bulkImportParticipants: failed for "${name}"`, err);
+        failed.push({ name, error: (err && err.message) || "unknown error" });
+      }
+    }
+    return { imported, failed, skipped };
+  }
+);

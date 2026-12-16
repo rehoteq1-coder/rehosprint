@@ -123,6 +123,7 @@
       document.querySelectorAll(".admin-view").forEach(v => v.classList.remove("active"));
       btn.classList.add("active");
       $(`view-${btn.dataset.view}`).classList.add("active");
+      if (btn.dataset.view === "participants") renderParticipantsOverview();
     });
   });
 
@@ -225,6 +226,8 @@
     $("active-event-pin-schools").textContent = activeEventData.pin;
     $("active-event-name-draw").textContent = activeEventData.name;
     $("active-event-pin-draw").textContent = activeEventData.pin;
+    $("active-event-name-participants").textContent = activeEventData.name;
+    $("active-event-pin-participants").textContent = activeEventData.pin;
     unlockEventTabs();
     loadQuestions();
     resetSessionView();
@@ -1226,6 +1229,80 @@ Rules:
     } catch (err) {
       console.error(err);
       alert("Couldn't export the results. Check your connection and try again.");
+    }
+  });
+
+  // ----------------------------------------------------------
+  // PARTICIPANTS VIEW: bulk import + roster
+  // ----------------------------------------------------------
+  async function renderParticipantsOverview() {
+    const listEl = $("participants-overview");
+    const countEl = $("import-roster-count");
+    const entries = Object.entries(participantsData);
+    countEl.textContent = `${entries.length} participant${entries.length === 1 ? "" : "s"}`;
+    if (!entries.length) {
+      listEl.innerHTML = `<p class="muted">No participants yet. Import a list or share the registration link.</p>`;
+      return;
+    }
+    listEl.innerHTML = entries.map(([uid, p]) => `
+      <div class="leaderboard-row">
+        <span class="leaderboard-name">${escapeHtml((p && p.name) || "Participant")}</span>
+        <span class="leaderboard-score muted">${escapeHtml((p && p.email) || "")}</span>
+      </div>
+    `).join("");
+  }
+
+  function downloadImportCsv(imported, eventName) {
+    const header = ["Name", "Login Email", "Password"];
+    const rows = imported.map((p) => [p.name, p.email, p.password]);
+    const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const csv = [header, ...rows].map((row) => row.map(csvEscape).join(",")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(eventName || "rehosprint").replace(/[^a-z0-9]+/gi, "_")}_participants.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  $("btn-import-participants").addEventListener("click", async () => {
+    const errorEl = $("import-error");
+    const statusEl = $("import-status");
+    errorEl.textContent = "";
+    statusEl.textContent = "";
+
+    if (!activeEventId) { errorEl.textContent = "Choose an event first."; return; }
+    const names = $("import-names").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (!names.length) { errorEl.textContent = "Paste at least one name, one per line."; return; }
+
+    const btn = $("btn-import-participants");
+    const btnText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Importing\u2026";
+    try {
+      const call = firebase.app().functions("europe-west1").httpsCallable("bulkImportParticipants");
+      const res = await call({ eventId: activeEventId, names });
+      const { imported, failed, skipped } = res.data || {};
+
+      const parts = [`${imported.length} participant${imported.length === 1 ? "" : "s"} created`];
+      if (skipped) parts.push(`${skipped} blank or duplicate line${skipped === 1 ? "" : "s"} skipped`);
+      if (failed.length) parts.push(`${failed.length} failed (first: ${failed[0].name}: ${failed[0].error})`);
+      statusEl.textContent = parts.join(" \u00b7 ");
+
+      if (imported.length) {
+        downloadImportCsv(imported, activeEventData && activeEventData.name);
+        $("import-names").value = "";
+        renderParticipantsOverview();
+      }
+    } catch (err) {
+      console.error(err);
+      errorEl.textContent = (err && err.message) || "Import failed. Check your connection and try again.";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = btnText;
     }
   });
 
