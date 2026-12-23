@@ -46,6 +46,7 @@
       <button class="nav-btn" data-view="draw" disabled>Draw</button>
       <button class="nav-btn" data-view="questions" disabled>Questions</button>
       <button class="nav-btn" data-view="sessions" disabled>Run Session</button>
+      <button class="nav-btn" data-view="branding" disabled>Branding</button>
     </nav>
 
     <!-- ---------- EVENTS VIEW ---------- -->
@@ -373,6 +374,65 @@
         <div id="final-leaderboard" class="leaderboard-list"></div>
         <button id="btn-export-results-csv" class="btn-small">⬇️ Export Results (CSV)</button>
         <button id="btn-new-session" class="btn-primary">Start Another Session</button>
+      </div>
+    </div>
+
+    <!-- ---------- BRANDING VIEW ---------- -->
+    <div class="admin-view" id="view-branding">
+      <div class="active-event-banner">
+        Branding for: <strong id="active-event-name-branding">—</strong>
+        <span class="pin-badge" id="active-event-pin-branding"></span>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Event Branding</h2>
+          <p class="hint">Give this event its own look: the organization's name, logo and colours replace the RehoSprint branding on the join page, school registration, participant phones and the big display screen. Leave a field blank to keep the RehoSprint default.</p>
+          <form id="form-branding" class="form-view active">
+            <label for="brand-org-name">Organization Name</label>
+            <input type="text" id="brand-org-name" maxlength="80" placeholder="e.g. Government College, Okitipupa">
+
+            <label for="brand-logo-url">Logo URL (optional)</label>
+            <input type="text" id="brand-logo-url" placeholder="https://example.com/logo.png">
+
+            <label for="brand-tagline">Tagline (optional)</label>
+            <input type="text" id="brand-tagline" maxlength="120" placeholder="e.g. Inter-House Quiz Festival 2027">
+
+            <label for="brand-welcome">Welcome Note (optional, shows on the join page)</label>
+            <input type="text" id="brand-welcome" maxlength="200" placeholder="e.g. Welcome to the 2027 Inter-House Quiz!">
+
+            <div class="branding-colors">
+              <div>
+                <label for="brand-primary">Primary Colour</label>
+                <input type="color" id="brand-primary" value="#FF6B35">
+              </div>
+              <div>
+                <label for="brand-accent">Accent Colour</label>
+                <input type="color" id="brand-accent" value="#FF3D57">
+              </div>
+            </div>
+
+            <button type="submit" class="btn-primary">Save Branding</button>
+            <button type="button" id="btn-clear-branding" class="btn-small">Revert to RehoSprint Look</button>
+            <p class="error" id="branding-error"></p>
+            <p class="hint" id="branding-status"></p>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Preview</h2>
+          <div id="branding-preview" class="branding-preview">
+            <img id="preview-logo" class="hidden" alt="Logo preview">
+            <div class="brand-mark" id="preview-mark">R<span class="dot">.</span>SPRINT</div>
+            <p class="tagline" id="preview-tagline">Answer Fast. Rise Fast.</p>
+            <div class="preview-chips">
+              <span id="preview-primary"></span>
+              <span id="preview-accent"></span>
+            </div>
+            <button type="button" id="preview-btn" class="btn-primary">Continue</button>
+          </div>
+          <p class="hint">A live sketch of how the join page will look.</p>
+        </div>
       </div>
     </div>
 

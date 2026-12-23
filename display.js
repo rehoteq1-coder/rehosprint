@@ -47,6 +47,9 @@
     $("d-event-name").textContent = eventData.name;
     $("d-pin").textContent = eventData.pin;
 
+    // Re-skin the projector screen with the event's own brand.
+    RehoSprint.loadBranding(eventId).then((brand) => RehoSprint.applyBranding(brand));
+
     db.ref(`events/${eventId}/participants`).on("value", (snap) => {
       participantsMap = snap.exists() ? snap.val() : {};
       $("d-joined-num").textContent = Object.keys(participantsMap).length;

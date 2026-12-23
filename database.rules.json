@@ -27,6 +27,9 @@
         "config": {
           ".read": "auth != null"
         },
+        "branding": {
+          ".read": "auth != null"
+        },
         "participants": {
           ".read": "auth != null",
           "$uid": {

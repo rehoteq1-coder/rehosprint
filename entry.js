@@ -28,6 +28,7 @@
         sessionStorage.setItem("rehosprint_eventId", resolvedEventId);
         sessionStorage.removeItem("rehosprint_eventPin");
         switchTab("register");
+        applyEventBranding(preEventId);
       });
     })
     .catch((err) => console.error("Anonymous sign-in failed:", err));
@@ -63,6 +64,7 @@
       sessionStorage.setItem("rehosprint_eventId", resolvedEventId);
       sessionStorage.setItem("rehosprint_eventPin", pin);
       switchTab("login");
+      applyEventBranding(resolvedEventId);
     } catch (err) {
       console.error(err);
       alert("Something went wrong looking up that event. Check your connection and try again.");
@@ -165,6 +167,15 @@
     return map[code] || "Something went wrong. Please try again.";
   }
 
+  // Re-skin the page with the event's own brand (name, logo, colours,
+  // welcome note) once we know which event the visitor is joining.
+  function applyEventBranding(eventId) {
+    RehoSprint.loadBranding(eventId).then((brand) => RehoSprint.applyBranding(brand));
+  }
+
   // If we already have an event from a previous step this session, skip straight to login
-  if (resolvedEventId) switchTab("login");
+  if (resolvedEventId) {
+    switchTab("login");
+    applyEventBranding(resolvedEventId);
+  }
 })();

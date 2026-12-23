@@ -228,6 +228,8 @@
     $("active-event-pin-draw").textContent = activeEventData.pin;
     $("active-event-name-participants").textContent = activeEventData.name;
     $("active-event-pin-participants").textContent = activeEventData.pin;
+    $("active-event-name-branding").textContent = activeEventData.name;
+    $("active-event-pin-branding").textContent = activeEventData.pin;
     unlockEventTabs();
     loadQuestions();
     resetSessionView();
@@ -236,8 +238,147 @@
     watchSchools(eventId);
     watchDraw(eventId);
     watchParticipants(eventId);
+    loadBrandingForm();
     document.querySelector('.nav-btn[data-view="questions"]').click();
   }
+
+  // ----------------------------------------------------------
+  // BRANDING (white-label per event)
+  // ----------------------------------------------------------
+  // Every event can carry its own brand: the organization's name, a logo,
+  // two colours, a tagline and a welcome note, stored at
+  // events/{eventId}/branding. The join page, school registration,
+  // participant phones and the big display screen re-skin with it, so the
+  // brand running the event feels like theirs, not RehoSprint's.
+  const BRANDING_DEFAULT_PRIMARY = "#FF6B35";
+  const BRANDING_DEFAULT_ACCENT = "#FF3D57";
+
+  async function loadBrandingForm() {
+    $("brand-org-name").value = "";
+    $("brand-logo-url").value = "";
+    $("brand-tagline").value = "";
+    $("brand-welcome").value = "";
+    $("brand-primary").value = BRANDING_DEFAULT_PRIMARY;
+    $("brand-accent").value = BRANDING_DEFAULT_ACCENT;
+    $("branding-status").textContent = "";
+    $("branding-error").textContent = "";
+    try {
+      const snap = await db.ref(`events/${activeEventId}/branding`).get();
+      const b = snap.val() || {};
+      if (b.orgName) $("brand-org-name").value = b.orgName;
+      if (b.logoUrl) $("brand-logo-url").value = b.logoUrl;
+      if (b.tagline) $("brand-tagline").value = b.tagline;
+      if (b.welcomeNote) $("brand-welcome").value = b.welcomeNote;
+      if (b.primaryColor) $("brand-primary").value = b.primaryColor;
+      if (b.accentColor) $("brand-accent").value = b.accentColor;
+    } catch (err) {
+      console.error(err);
+    }
+    updateBrandingPreview(collectBrandingForm());
+  }
+
+  function collectBrandingForm() {
+    return {
+      orgName: $("brand-org-name").value.trim(),
+      logoUrl: $("brand-logo-url").value.trim(),
+      tagline: $("brand-tagline").value.trim(),
+      welcomeNote: $("brand-welcome").value.trim(),
+      primaryColor: $("brand-primary").value,
+      accentColor: $("brand-accent").value
+    };
+  }
+
+  function updateBrandingPreview(b) {
+    const mark = $("preview-mark");
+    const logo = $("preview-logo");
+    const isSafeUrl = b.logoUrl && /^https?:\/\/\S+$/i.test(b.logoUrl) && !/[<>"']/.test(b.logoUrl);
+    if (isSafeUrl) {
+      logo.src = b.logoUrl;
+      logo.classList.remove("hidden");
+      mark.classList.add("hidden");
+    } else {
+      logo.classList.add("hidden");
+      logo.removeAttribute("src");
+      mark.classList.remove("hidden");
+      if (b.orgName) {
+        mark.textContent = b.orgName;
+        mark.style.background = "none";
+        mark.style.color = b.primaryColor || BRANDING_DEFAULT_PRIMARY;
+      } else {
+        mark.innerHTML = 'R<span class="dot">.</span>SPRINT';
+        mark.style.background = "";
+        mark.style.color = "";
+      }
+    }
+    $("preview-tagline").textContent = b.tagline || "Answer Fast. Rise Fast.";
+    $("preview-primary").style.background = b.primaryColor || BRANDING_DEFAULT_PRIMARY;
+    $("preview-accent").style.background = b.accentColor || BRANDING_DEFAULT_ACCENT;
+    const btn = $("preview-btn");
+    if (b.orgName) {
+      btn.style.background = b.primaryColor || BRANDING_DEFAULT_PRIMARY;
+      const hex = (b.primaryColor || BRANDING_DEFAULT_PRIMARY).replace("#", "");
+      const lum = 0.2126 * Math.pow(parseInt(hex.slice(0, 2), 16) / 255, 2.2)
+                + 0.7152 * Math.pow(parseInt(hex.slice(2, 4), 16) / 255, 2.2)
+                + 0.0722 * Math.pow(parseInt(hex.slice(4, 6), 16) / 255, 2.2);
+      btn.style.color = lum > 0.45 ? "#111018" : "#FFFFFF";
+    } else {
+      btn.style.background = "";
+      btn.style.color = "";
+    }
+  }
+
+  ["brand-org-name", "brand-logo-url", "brand-tagline", "brand-welcome", "brand-primary", "brand-accent"]
+    .forEach((id) => {
+      $(id).addEventListener("input", () => updateBrandingPreview(collectBrandingForm()));
+    });
+
+  $("form-branding").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errorEl = $("branding-error");
+    const statusEl = $("branding-status");
+    errorEl.textContent = "";
+    statusEl.textContent = "";
+
+    const b = collectBrandingForm();
+    if (b.logoUrl && !/^https?:\/\//i.test(b.logoUrl)) {
+      errorEl.textContent = "The logo URL must start with https://";
+      return;
+    }
+
+    const clean = {};
+    if (b.orgName) clean.orgName = b.orgName;
+    if (b.logoUrl) clean.logoUrl = b.logoUrl;
+    if (b.tagline) clean.tagline = b.tagline;
+    if (b.welcomeNote) clean.welcomeNote = b.welcomeNote;
+    if (b.primaryColor) clean.primaryColor = b.primaryColor;
+    if (b.accentColor) clean.accentColor = b.accentColor;
+
+    try {
+      if (Object.keys(clean).length === 0) {
+        await db.ref(`events/${activeEventId}/branding`).remove();
+        statusEl.textContent = "Branding cleared. Every screen shows the RehoSprint look again.";
+      } else {
+        await db.ref(`events/${activeEventId}/branding`).set(clean);
+        statusEl.textContent = "Branding saved. It shows on the join page, school registration, participant phones and the display screen.";
+      }
+      updateBrandingPreview(collectBrandingForm());
+    } catch (err) {
+      console.error(err);
+      errorEl.textContent = "Couldn't save branding. Check your connection and try again.";
+    }
+  });
+
+  $("btn-clear-branding").addEventListener("click", async () => {
+    if (!confirm("Remove this event's branding? Every screen goes back to the RehoSprint look.")) return;
+    try {
+      await db.ref(`events/${activeEventId}/branding`).remove();
+      await loadBrandingForm();
+      $("branding-status").textContent = "Branding cleared. Every screen shows the RehoSprint look again.";
+    } catch (err) {
+      console.error(err);
+      $("branding-error").textContent = "Couldn't clear branding. Check your connection and try again.";
+    }
+  });
 
   // ----------------------------------------------------------
   // DISPLAY LINK

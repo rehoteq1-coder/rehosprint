@@ -47,6 +47,9 @@
     $("p-event-name").textContent = eventData.name;
     $("p-participant-name").textContent = `Playing as ${user.displayName || user.email}`;
 
+    // Re-skin the phone screen with the event's own brand.
+    RehoSprint.loadBranding(eventId).then((brand) => RehoSprint.applyBranding(brand));
+
     listenForActiveSession();
   });
 

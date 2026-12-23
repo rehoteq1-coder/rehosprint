@@ -109,3 +109,28 @@ award themselves points.
 - **Cloud Functions**: need the paid Blaze plan. The app runs fully
   without them (see Security notes); deploy them only if you upgrade:
   `firebase deploy --only functions`
+
+
+## Per-event branding (white-label)
+
+Every event can carry its own brand so the screens a school or church's
+contestants and audience see feel like the brand running the event, not
+RehoSprint. Set it in the admin console under the **Branding** tab while an
+event is selected:
+
+- **Organization name** replaces the R.SPRINT wordmark on the join page,
+  school registration, participant phones and the big display screen.
+- **Logo URL** (https) shows above the wordmark; when set, the wordmark
+  hides in favour of the logo.
+- **Primary / accent colours** re-skin the buttons, tabs, lanes, timers,
+  progress bar and focus states. Text on buttons stays readable
+  automatically (dark text on light brand colours, white on dark).
+- **Tagline** replaces "Answer Fast. Rise Fast." on the join page.
+- **Welcome note** shows on the join page once the event is picked.
+
+It is stored at `events/{eventId}/branding` and is readable by any signed-in
+visitor (participants, the display screen, the public registration page) but
+writable only by admins. The **Revert to RehoSprint Look** button clears an
+event's branding. Branding needs the rules in `database.rules.json`, so run
+`firebase deploy --only database` after pulling this change (the same deploy
+the scoring fix needs).

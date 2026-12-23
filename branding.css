@@ -1,0 +1,74 @@
+/* ============================================================
+   RehoSprint — Per-event branding layer
+   Loaded on the join, registration, participant and display pages.
+   Active only when shared.js adds .brand-applied to <body>, so an
+   event without branding keeps the default RehoSprint look untouched.
+   Colours come from CSS variables set by RehoSprint.applyBranding():
+     --brand-primary     main brand colour
+     --brand-accent      secondary brand colour
+     --brand-on-primary  readable text colour on the primary
+   ============================================================ */
+
+.brand-logo { display: none; }
+.brand-logo.brand-logo-on { display: block; }
+.brand-mark-hidden { display: none !important; }
+.brand-welcome { display: none; color: var(--text); font-size: 14px; line-height: 1.5; margin-bottom: 4px; }
+.brand-header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+/* Entry / registration / shared base styles */
+body.brand-applied .lane {
+  background-image: repeating-linear-gradient(90deg,
+    var(--brand-primary) 0px, var(--brand-primary) 28px,
+    transparent 28px, transparent 44px);
+}
+body.brand-applied .lane:nth-child(2) {
+  background-image: repeating-linear-gradient(90deg,
+    var(--brand-accent) 0px, var(--brand-accent) 28px,
+    transparent 28px, transparent 44px);
+}
+body.brand-applied .brand-mark,
+body.brand-applied .d-brand-mark,
+body.brand-applied .p-final-title {
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  color: var(--brand-primary);
+}
+body.brand-applied .brand-mark .dot { color: var(--brand-accent); }
+body.brand-applied .btn-primary {
+  background: var(--brand-primary);
+  color: var(--brand-on-primary);
+}
+body.brand-applied input:focus { border-color: var(--brand-primary); }
+body.brand-applied .tab.active {
+  color: var(--brand-primary);
+  border-bottom-color: var(--brand-primary);
+}
+body.brand-applied .pulse-dot { background: var(--brand-primary); }
+body.brand-applied .brand-logo { max-width: 200px; max-height: 90px; object-fit: contain; }
+
+/* Participant phone screen */
+body.brand-applied .p-header .brand-mark {
+  font-size: clamp(13px, 4vw, 18px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 46vw;
+}
+body.brand-applied .brand-logo.brand-logo-small { display: block; max-height: 26px; max-width: 110px; width: auto; }
+body.brand-applied .p-timer { color: var(--brand-primary); }
+body.brand-applied .p-event-name { color: var(--brand-primary); }
+body.brand-applied .p-option-btn:hover:not(:disabled),
+body.brand-applied .p-option-btn.selected { border-color: var(--brand-primary); }
+body.brand-applied .p-result-points { color: var(--brand-primary); }
+
+/* Big display screen */
+body.brand-applied .brand-logo.brand-logo-display { display: block; max-height: 140px; max-width: 420px; width: auto; margin: 0 auto; }
+body.brand-applied .d-timer { color: var(--brand-primary); }
+body.brand-applied .d-event-name { color: var(--brand-primary); }
+body.brand-applied .d-answered-fill {
+  background: linear-gradient(90deg, var(--brand-primary), var(--brand-accent));
+}
+
+/* Registration page event info logo */
+body.brand-applied .brand-logo.brand-logo-reg { display: block; max-height: 72px; max-width: 220px; margin: 0 auto 10px; }

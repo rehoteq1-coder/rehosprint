@@ -23,16 +23,20 @@
   let eventData = null;
 
   async function init() {
-    // Database rules only expose name + payment instructions to the public
-    // registration page; the full event node is admin-only now.
-    const [nameSnap, paySnap] = await Promise.all([
+    // Database rules only expose name + payment instructions + branding to
+    // the public registration page; the full event node is admin-only now.
+    const [nameSnap, paySnap, brandSnap] = await Promise.all([
       db.ref(`events/${eventId}/name`).get(),
       db.ref(`events/${eventId}/config/payment_instructions`).get(),
+      db.ref(`events/${eventId}/branding`).get().catch(() => null),
     ]);
     if (!nameSnap.exists()) {
       $("event-info").innerHTML = `<p class="muted">This registration link is no longer valid.</p>`;
       return;
     }
+    // Re-skin the page with the event's own brand (name, logo, colours,
+    // welcome note) before the event details render.
+    const brand = brandSnap && brandSnap.exists() ? RehoSprint.applyBranding(brandSnap.val()) : null;
     eventData = { name: nameSnap.val(), config: { payment_instructions: paySnap.val() } };
     $("event-info").innerHTML = `
       <div class="ev-name">${escapeHtml(eventData.name)}</div>

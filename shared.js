@@ -173,6 +173,111 @@ const RehoSprint = (() => {
   }
 
   // ----------------------------------------------------------
+  // EVENT BRANDING (white-label per event)
+  // ----------------------------------------------------------
+  // Each event can carry its own brand: the organization's name, a logo,
+  // two colours, a tagline and a welcome note, stored at
+  // events/{eventId}/branding. The screens a school or church's
+  // contestants and audience see (join page, registration, participant
+  // phones, the big display) then feel like the brand running the event,
+  // not RehoSprint. Readable by any signed-in visitor, writable only by
+  // admins through the events-level rules.
+  const BRAND_HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+  const BRAND_DEFAULT_PRIMARY = "#FF6B35";
+  const BRAND_DEFAULT_ACCENT = "#FF3D57";
+
+  function normalizeBrandHex(value, fallback) {
+    if (typeof value === "string" && BRAND_HEX_RE.test(value.trim())) {
+      const hex = value.trim();
+      return hex.length === 4
+        ? "#" + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3]
+        : hex.toLowerCase();
+    }
+    return fallback;
+  }
+
+  // Relative luminance (WCAG): decides dark or light text on the brand colour.
+  function brandLuminance(hex) {
+    const v = hex.replace("#", "");
+    const rgb = [0, 2, 4]
+      .map((i) => parseInt(v.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  }
+
+  function brandSafeUrl(url) {
+    return typeof url === "string"
+      && /^https?:\/\/\S+$/i.test(url.trim())
+      && !/[<>"']/.test(url.trim());
+  }
+
+  /**
+   * Reads an event's branding node. Resolves null when none is set or the
+   * read fails, so every page keeps the default RehoSprint look.
+   */
+  function loadBranding(eventId) {
+    if (!eventId || typeof db === "undefined" || !db.ref) return Promise.resolve(null);
+    return db.ref(`events/${eventId}/branding`).get()
+      .then((snap) => (snap.exists() ? snap.val() : null))
+      .catch((err) => {
+        console.warn("branding load failed:", err);
+        return null;
+      });
+  }
+
+  /**
+   * Applies branding to the current page: CSS colour variables, the
+   * .brand-applied class that activates the branded styles in
+   * branding.css, and the [data-brand-*] slots in the markup.
+   * Returns the normalized branding object, or null when nothing applied.
+   */
+  function applyBranding(branding) {
+    if (!branding) return null;
+    const b = {};
+
+    const orgName = typeof branding.orgName === "string" ? branding.orgName.trim().slice(0, 80) : "";
+    if (orgName) b.orgName = orgName;
+    if (brandSafeUrl(branding.logoUrl)) b.logoUrl = branding.logoUrl.trim();
+    const tagline = typeof branding.tagline === "string" ? branding.tagline.trim().slice(0, 120) : "";
+    if (tagline) b.tagline = tagline;
+    const welcome = typeof branding.welcomeNote === "string" ? branding.welcomeNote.trim().slice(0, 200) : "";
+    if (welcome) b.welcomeNote = welcome;
+    b.primaryColor = normalizeBrandHex(branding.primaryColor, BRAND_DEFAULT_PRIMARY);
+    b.accentColor = normalizeBrandHex(branding.accentColor, BRAND_DEFAULT_ACCENT);
+    b.onPrimary = brandLuminance(b.primaryColor) > 0.45 ? "#111018" : "#FFFFFF";
+
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty("--brand-primary", b.primaryColor);
+    rootStyle.setProperty("--brand-accent", b.accentColor);
+    rootStyle.setProperty("--brand-on-primary", b.onPrimary);
+    document.body.classList.add("brand-applied");
+
+    if (b.orgName) {
+      document.querySelectorAll("[data-brand-mark]").forEach((el) => { el.textContent = b.orgName; });
+    }
+    document.querySelectorAll("[data-brand-logo]").forEach((el) => {
+      if (b.logoUrl) {
+        el.src = b.logoUrl;
+        el.classList.add("brand-logo-on");
+        el.addEventListener("error", () => el.classList.remove("brand-logo-on"));
+      }
+    });
+    if (b.logoUrl) {
+      document.querySelectorAll("[data-brand-mark]").forEach((el) => el.classList.add("brand-mark-hidden"));
+    }
+    if (b.tagline) {
+      document.querySelectorAll("[data-brand-tagline]").forEach((el) => { el.textContent = b.tagline; });
+    }
+    if (b.welcomeNote) {
+      document.querySelectorAll("[data-brand-welcome]").forEach((el) => {
+        el.textContent = b.welcomeNote;
+        el.style.display = "block";
+      });
+    }
+    return b;
+  }
+
+  // ----------------------------------------------------------
   // LEADERBOARD
   // ----------------------------------------------------------
   /**
@@ -267,7 +372,9 @@ const RehoSprint = (() => {
     SESSION_STATUS,
     generateId,
     formatTime,
-    computeGroupPlan
+    computeGroupPlan,
+    loadBranding,
+    applyBranding
   };
 })();
 
