@@ -113,10 +113,10 @@ award themselves points.
 
 ## Per-event branding (white-label)
 
-Every event can carry its own brand so the screens a school or church's
-contestants and audience see feel like the brand running the event, not
-RehoSprint. Set it in the admin console under the **Branding** tab while an
-event is selected:
+RehoSprint serves schools, churches, brands and agencies. Every event can
+carry its own brand so the screens that event's contestants and audience see
+feel like the brand running the event, not RehoSprint. Set it in the admin
+console under the **Branding** tab while an event is selected:
 
 - **Organization name** replaces the R.SPRINT wordmark on the join page,
   school registration, participant phones and the big display screen.
@@ -127,6 +127,11 @@ event is selected:
   automatically (dark text on light brand colours, white on dark).
 - **Tagline** replaces "Answer Fast. Rise Fast." on the join page.
 - **Welcome note** shows on the join page once the event is picked.
+- **Participants register as** ("School", "Church", "Team", "Agency"...)
+  drives the registration page wording: "{noun} Name", "fee per {noun}".
+  Defaults to School when left blank.
+- **Registration fee line** replaces the default "₦5,000 fee per school"
+  on the registration page.
 
 It is stored at `events/{eventId}/branding` and is readable by any signed-in
 visitor (participants, the display screen, the public registration page) but

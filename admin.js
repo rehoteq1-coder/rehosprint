@@ -257,7 +257,8 @@
     $("brand-org-name").value = "";
     $("brand-logo-url").value = "";
     $("brand-tagline").value = "";
-    $("brand-welcome").value = "";
+    $("brand-unit-noun").value = "";
+    $("brand-fee-note").value = "";
     $("brand-primary").value = BRANDING_DEFAULT_PRIMARY;
     $("brand-accent").value = BRANDING_DEFAULT_ACCENT;
     $("branding-status").textContent = "";
@@ -269,6 +270,8 @@
       if (b.logoUrl) $("brand-logo-url").value = b.logoUrl;
       if (b.tagline) $("brand-tagline").value = b.tagline;
       if (b.welcomeNote) $("brand-welcome").value = b.welcomeNote;
+      if (b.unitNoun) $("brand-unit-noun").value = b.unitNoun;
+      if (b.feeNote) $("brand-fee-note").value = b.feeNote;
       if (b.primaryColor) $("brand-primary").value = b.primaryColor;
       if (b.accentColor) $("brand-accent").value = b.accentColor;
     } catch (err) {
@@ -283,6 +286,8 @@
       logoUrl: $("brand-logo-url").value.trim(),
       tagline: $("brand-tagline").value.trim(),
       welcomeNote: $("brand-welcome").value.trim(),
+      unitNoun: $("brand-unit-noun").value.trim(),
+      feeNote: $("brand-fee-note").value.trim(),
       primaryColor: $("brand-primary").value,
       accentColor: $("brand-accent").value
     };
@@ -327,7 +332,7 @@
     }
   }
 
-  ["brand-org-name", "brand-logo-url", "brand-tagline", "brand-welcome", "brand-primary", "brand-accent"]
+  ["brand-org-name", "brand-logo-url", "brand-tagline", "brand-welcome", "brand-unit-noun", "brand-fee-note", "brand-primary", "brand-accent"]
     .forEach((id) => {
       $(id).addEventListener("input", () => updateBrandingPreview(collectBrandingForm()));
     });
@@ -350,6 +355,8 @@
     if (b.logoUrl) clean.logoUrl = b.logoUrl;
     if (b.tagline) clean.tagline = b.tagline;
     if (b.welcomeNote) clean.welcomeNote = b.welcomeNote;
+    if (b.unitNoun) clean.unitNoun = b.unitNoun;
+    if (b.feeNote) clean.feeNote = b.feeNote;
     if (b.primaryColor) clean.primaryColor = b.primaryColor;
     if (b.accentColor) clean.accentColor = b.accentColor;
 

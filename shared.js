@@ -242,6 +242,13 @@ const RehoSprint = (() => {
     if (tagline) b.tagline = tagline;
     const welcome = typeof branding.welcomeNote === "string" ? branding.welcomeNote.trim().slice(0, 200) : "";
     if (welcome) b.welcomeNote = welcome;
+    // Who registers (School, Church, Team, Agency...) and the registration
+    // fee line: makes the public registration page speak the brand's
+    // language. Consumers apply their own defaults when absent.
+    const unitNoun = typeof branding.unitNoun === "string" ? branding.unitNoun.trim().slice(0, 24) : "";
+    if (unitNoun) b.unitNoun = unitNoun;
+    const feeNote = typeof branding.feeNote === "string" ? branding.feeNote.trim().slice(0, 120) : "";
+    if (feeNote) b.feeNote = feeNote;
     b.primaryColor = normalizeBrandHex(branding.primaryColor, BRAND_DEFAULT_PRIMARY);
     b.accentColor = normalizeBrandHex(branding.accentColor, BRAND_DEFAULT_ACCENT);
     b.onPrimary = brandLuminance(b.primaryColor) > 0.45 ? "#111018" : "#FFFFFF";

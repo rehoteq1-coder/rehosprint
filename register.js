@@ -44,6 +44,26 @@
     `;
     const payInfo = eventData.config && eventData.config.payment_instructions;
     $("payment-instructions").textContent = payInfo || "Pay to the account provided by the organizers, then enter your payment reference below.";
+
+    // RehoSprint serves schools, churches, brands and agencies alike: when
+    // the event's branding says who registers (unitNoun) and what it costs
+    // (feeNote), the whole page speaks that brand's language.
+    const noun = (brand && brand.unitNoun) ? brand.unitNoun : "School";
+    const nounLower = noun.toLowerCase();
+    $("label-unit-name").textContent = `${noun} Name`;
+    $("school-name").placeholder = nounLower === "school"
+      ? "e.g. Government College, Okitipupa"
+      : `e.g. ${noun} full name`;
+    $("label-contact-person").textContent = `Contact Person (${noun} Coordinator)`;
+    const feeNote = (brand && brand.feeNote) ? brand.feeNote : "\u20a65,000 registration fee";
+    $("label-payment-ref").textContent = `Payment Reference (${feeNote})`;
+    const feeLine = (brand && brand.feeNote) ? brand.feeNote : `\u20a65,000 fee per ${nounLower}`;
+    const evMeta = document.querySelector("#event-info .ev-meta");
+    if (evMeta) evMeta.textContent = `Registration open \u00b7 ${feeLine}`;
+    ["reg-success-noun1", "reg-success-noun2", "reg-success-noun3"].forEach((id, i) => {
+      const el = $(id);
+      if (el) el.textContent = i === 0 ? `${nounLower}'s` : nounLower;
+    });
   }
 
   $("form-register-school").addEventListener("submit", async (e) => {

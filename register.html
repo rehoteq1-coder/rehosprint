@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RehoSprint — School Registration</title>
+<title>RehoSprint — Event Registration</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -19,7 +19,7 @@
     <header class="brand">
       <img class="brand-logo brand-logo-reg" data-brand-logo alt="Event logo">
       <div class="brand-mark" data-brand-mark>R<span class="dot">.</span>SPRINT</div>
-      <p class="tagline" data-brand-tagline>School Registration</p>
+      <p class="tagline" data-brand-tagline>Event Registration</p>
     </header>
 
     <section class="panel" id="reg-panel">
@@ -31,16 +31,16 @@
       <p class="brand-welcome" data-brand-welcome style="display:none;"></p>
 
       <form id="form-register-school" class="form-view active">
-        <label for="school-name">School Name</label>
+        <label for="school-name" id="label-unit-name">School Name</label>
         <input type="text" id="school-name" required placeholder="e.g. Government College, Okitipupa">
 
-        <label for="contact-person">Contact Person (Principal/Coordinator)</label>
+        <label for="contact-person" id="label-contact-person">Contact Person (Principal/Coordinator)</label>
         <input type="text" id="contact-person" required placeholder="Full name">
 
         <label for="contact-phone">Phone / WhatsApp Number</label>
         <input type="tel" id="contact-phone" required placeholder="e.g. 0703xxxxxxx">
 
-        <label for="payment-ref">Payment Reference (\u20a65,000 registration fee)</label>
+        <label for="payment-ref" id="label-payment-ref">Payment Reference (₦5,000 registration fee)</label>
         <input type="text" id="payment-ref" required placeholder="Transaction ID / reference from your payment">
         <p class="hint" id="payment-instructions">Loading payment details...</p>
 
@@ -51,7 +51,7 @@
       <div id="reg-success" class="reg-success hidden">
         <div class="pulse-dot"></div>
         <h2>Registration Received!</h2>
-        <p>Your school's registration is now <strong>pending activation</strong>. Once your payment is confirmed, your school will be added to the official school list for the draw.</p>
+        <p>Your <span id="reg-success-noun1">school's</span> registration is now <strong>pending activation</strong>. Once your payment is confirmed, your <span id="reg-success-noun2">school</span> will be added to the official <span id="reg-success-noun3">school</span> list for the draw.</p>
         <p class="hint">Keep your payment reference safe in case the organizers need to verify it.</p>
       </div>
 
